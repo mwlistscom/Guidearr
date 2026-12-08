@@ -38,6 +38,5 @@ Expect about a minute, not the long first build of v1.23.34.
 To check that it took:
 
 ```bash
-docker compose exec app composer show laravel/framework 2>/dev/null | grep versions \
-  || docker compose exec app php artisan --version   # Laravel Framework 13.46.0
+docker compose exec app php artisan --version   # Laravel Framework 13.46.0
 ```
