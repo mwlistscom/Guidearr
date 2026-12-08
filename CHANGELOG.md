@@ -7,6 +7,24 @@ All notable changes to **Guidearr** since v1.18. Newest first.
 
 ---
 
+## Unreleased
+
+**Security**
+- **Dependency security updates (passkey stack, Laravel, Guzzle).** Six packages, nothing else moved:
+  `spomky-labs/cbor-php` 3.4.2 → 3.5.0 (a few KB of crafted CBOR exhausts memory inside `decode()`;
+  CBOR is decoded from the authenticator data of an **unauthenticated** passkey login),
+  `spomky-labs/pki-framework` 1.6.3 → 1.6.4 (12 advisories: CPU-exhaustion and certificate-parsing
+  flaws), `web-auth/webauthn-lib` 5.3.17 → 5.3.18 (GHSA-3m9m-888v-4275, x5c as a CBOR map bypasses
+  attestation chain validation — not reachable here, registration requests `attestation: none`),
+  `laravel/framework` 13.44.1 → 13.46.0 (GHSA-hr84-34m6-4g4j XFF IP spoofing with `trustProxies('*')`
+  and the `distinct` rule advisories — neither reachable: only `X-Forwarded-Proto` is trusted and no
+  `distinct` rule is used), `guzzlehttp/guzzle` 7.17.0 → 7.17.4 (GHSA-fhrc-5gm6-wm85 proxy credentials,
+  GHSA-q8xj-qg45-4pvq header lines; no proxy is configured), `guzzlehttp/psr7` 2.13.6 → 2.13.7.
+  `composer audit` clean afterwards. **Needs `docker compose up -d --build`** — PHP dependencies are
+  installed into the image; a `git pull` alone keeps the old packages (the entrypoint warns).
+
+---
+
 ## v1.23.37 — Legacy Joomla rule also catches the apostrophe variant · 2026-11-26
 
 **Fixed**
