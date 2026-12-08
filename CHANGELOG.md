@@ -7,6 +7,20 @@ All notable changes to **Guidearr** since v1.18. Newest first.
 
 ---
 
+## Unreleased
+
+**Fixed**
+- **A refresh during an import no longer starts a second import of the same provider.** `FeedQueue::enqueue()`
+  reset the provider's queue row to `queued` even while a worker was running it, so Refresh, re-enable or the
+  admin "run" pressed mid-import handed the provider to a second worker: two imports into one store, the
+  second dropping the first's guide reload table (`no such table: guide_new`, seen 2026-12-03). A run in
+  flight is now left alone and the caller tails its log ("Already refreshing — showing the current run.").
+  A `running` row older than the orphan window (60 min) can still be requeued, so a dead worker never blocks
+  a provider. Disabling a provider mid-import lets that run finish instead of deleting its row (which let a
+  quick re-enable queue a duplicate), and a run that then fails is not retried. `FeedQueueInFlightTest`.
+
+---
+
 ## v1.23.38 — Security updates: passkey stack, Laravel 13.46, Guzzle · 2026-12-08
 
 **Security**

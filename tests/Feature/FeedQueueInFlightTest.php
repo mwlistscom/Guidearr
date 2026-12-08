@@ -186,7 +186,9 @@ class FeedQueueInFlightTest extends TestCase
     /** Disabled mid-run, then the run fails: the job is dropped, not put back on the retry ladder. */
     public function test_a_failed_run_of_a_provider_disabled_meanwhile_is_not_retried(): void
     {
-        config(['guidearr.feed.retry_backoff' => [], 'guidearr.feed.max_errors' => 4]);
+        // With a backoff the old code parked the job for a retry; with none it burnt the budget
+        // and deleted it anyway, which is why the ladder is configured here.
+        config(['guidearr.feed.retry_backoff' => [60, 300, 900], 'guidearr.feed.max_errors' => 4]);
         $p = $this->provider();
         FeedQueue::enqueue($p);
         // Stands in for "disabled while running": the job outlives the disable, as the toggle now allows.
