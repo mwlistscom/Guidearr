@@ -364,6 +364,15 @@ class FeedWork extends Command
         $job->log('error', $message." (error #{$job->error})");
         Log::channel('worker')->warning("#{$provider->id} '{$provider->name}' — failed (error #{$job->error}): {$message}");
 
+        // Disabled while this run was in flight (the toggle leaves a running job alone): don't
+        // requeue it — a disable means stop, and nothing else would ever clear the retry.
+        if (! Provider::whereKey($provider->id)->value('enabled')) {
+            $job->log('info', 'Provider was disabled during this run — not retrying.');
+            $job->delete();
+
+            return;
+        }
+
         if ($job->error >= $maxErr) {
             $job->log('error', "Reached {$job->error} errors — disabling provider and removing job.");
             Log::channel('worker')->warning("#{$provider->id} '{$provider->name}' — disabled after {$job->error} errors.");
