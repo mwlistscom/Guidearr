@@ -53,8 +53,44 @@ class FeedQueue extends Model
     /**
      * Enqueue (or re-queue) a provider for background processing.
      * One row per provider (unique provider_id); re-queue resets it with a fresh msgid.
+     *
+     * A run already in flight is left alone and returned as-is, so the caller tails that run's
+     * log. Resetting it to 'queued' let a second worker claim the provider while the first was
+     * still importing: two imports into one store, the second dropping the first's `guide_new`
+     * mid-reload (production, 2026-12-03, provider #3 — re-enabled then refreshed 12s later).
+     * The row lock makes the check atomic against claimNext(), whose SKIP LOCKED passes over it.
      */
     public static function enqueue(Provider $provider): self
+    {
+        return DB::transaction(function () use ($provider) {
+            $existing = static::where('provider_id', $provider->id)->lockForUpdate()->first();
+            if ($existing && $existing->isInFlight()) {
+                $existing->log('info', 'Refresh requested while this run is in progress — not starting a second one.');
+
+                return $existing;
+            }
+
+            return static::resetQueued($provider);
+        });
+    }
+
+    /**
+     * True while something is actually working on this provider: a worker run, or an in-request
+     * credential migration (dstart null, so its age is taken from updated_at). A 'running' row
+     * older than the orphan window is a dead worker's leftover, and re-queueing it is allowed.
+     */
+    public function isInFlight(): bool
+    {
+        if ($this->state !== 'running') {
+            return false;
+        }
+        $since = $this->dstart ?? $this->updated_at;
+        $minutes = (int) config('guidearr.feed.orphan_minutes', 60);
+
+        return $since !== null && $since->greaterThanOrEqualTo(now()->subMinutes($minutes));
+    }
+
+    private static function resetQueued(Provider $provider): self
     {
         $msgid = static::newMsgid();
 

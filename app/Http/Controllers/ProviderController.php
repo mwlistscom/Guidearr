@@ -291,7 +291,13 @@ class ProviderController extends Controller
         if ($provider->enabled) {
             $msgid = FeedQueue::enqueue($provider)->msgid;          // re-enable -> re-insert work
         } else {
-            FeedQueue::where('provider_id', $provider->id)->delete(); // disable -> cancel pending work
+            // disable -> cancel PENDING work. A run in flight is left to finish: the worker carries
+            // on regardless, and deleting its row let a re-enable queue a second, concurrent import.
+            // failJob() will not requeue it once the provider is disabled.
+            $job = FeedQueue::where('provider_id', $provider->id)->first();
+            if ($job && ! $job->isInFlight()) {
+                $job->delete();
+            }
         }
 
         return response()->json(['enabled' => (bool) $provider->enabled, 'msgid' => $msgid]);
@@ -304,8 +310,9 @@ class ProviderController extends Controller
 
         $provider->forceFill(['last_touch_at' => now()])->save();
         $job = FeedQueue::enqueue($provider);
+        $message = $job->state === 'running' ? 'Already refreshing — showing the current run.' : 'Refresh queued.';
 
-        return response()->json(['msgid' => $job->msgid, 'message' => 'Refresh queued.']);
+        return response()->json(['msgid' => $job->msgid, 'message' => $message]);
     }
 
     /** Open the LOG: return the provider's current run msgid + its log lines. */
