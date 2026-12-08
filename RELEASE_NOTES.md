@@ -1,48 +1,42 @@
-# v1.23.37 — Legacy Joomla rule also catches the apostrophe variant
+# v1.23.38 — Security updates: passkey stack, Laravel 13.46, Guzzle
 
-> **nginx config only, follow-up to v1.23.35 and v1.23.36.** No image rebuild and no database
-> change. The proxy config is bind-mounted, so after `git pull` the `web` container must be
-> recreated for the change to take effect. See **Upgrading** below.
+> **PHP dependency update. Rebuild the image** with `docker compose up -d --build`. PHP packages
+> are installed into the image, so `git pull` alone leaves the old packages in place (the app
+> container logs a warning that the lock file does not match). No database change and no nginx
+> change. See **Upgrading** below.
 
 ---
 
-## Fixed
+## Security
 
-### Quote-appended Joomla replays were slipping past the rule
+Six PHP packages are updated. Nothing else moves.
 
-SQL-injection scanners replay the old Joomla URLs with a quote appended to the **path**:
-`/index.php%27?option=com_content&view=category&id=2&Itemid=140`, `/%27?option=…`, and the raw
-`'` forms. The rule pins the path to `/` or `/index.php`, so these missed it and reached Laravel
-for a 404 render that the threat feed could not attribute to the sender.
+| Package | From → To | Advisory | Exposure |
+|---|---|---|---|
+| `spomky-labs/cbor-php` | 3.4.2 → 3.5.0 | A few kilobytes of crafted CBOR exhaust memory inside `decode()` | **Reachable without an account.** The passkey sign-in decodes CBOR from the authenticator data the browser sends. The passkey rate limit and PHP's `memory_limit` bound the damage, but each request can still use a full worker's memory. |
+| `spomky-labs/pki-framework` | 1.6.3 → 1.6.4 | 12 advisories: CPU exhaustion from small certificate chains, and parsing and name-constraint flaws | Passkey registration only, which requires a signed-in account |
+| `web-auth/webauthn-lib` | 5.3.17 → 5.3.18 | GHSA-3m9m-888v-4275: an `x5c` sent as a CBOR map bypasses attestation chain validation | Not reachable: registration requests `attestation: none` |
+| `laravel/framework` | 13.44.1 → 13.46.0 | GHSA-hr84-34m6-4g4j (client IP spoofing through `X-Forwarded-For` with `trustProxies('*')`), GHSA-w89r-9vfr-qfrm and GHSA-jrc9-gpx2-4p3r (`distinct` validation rule) | Not reachable: Guidearr trusts only `X-Forwarded-Proto` from the proxy (since v1.23.23), and does not use the `distinct` rule |
+| `guzzlehttp/guzzle` | 7.17.0 → 7.17.4 | GHSA-fhrc-5gm6-wm85 (proxy credentials sent to the origin), GHSA-q8xj-qg45-4pvq (response header lines) | Not reachable: no outbound proxy is configured. Low severity. |
+| `guzzlehttp/psr7` | 2.13.6 → 2.13.7 | Updated together with Guzzle | none |
 
-The rule's path part now accepts one trailing apostrophe, raw or `%27`. The threat feed's match
-mirrors it. Nothing else about the pin changes: an apostrophe on any other path, a doubled quote,
-or a quoted path without `option=` still pass through to the application as before.
-
-`LegacyJoomlaUrlsTest` carries both the caught and the pass-through shapes. Verified against the
-real nginx binary before release.
-
-## Also in this release
-
-- The v1.23.34 changelog entry is corrected: the Symfony mailer STARTTLS advisories
-  (CVE-2026-133751 / CVE-2026-133755) apply to installs relaying mail over port 587 with
-  STARTTLS. Implicit TLS on port 465 was never affected. The packages were updated either way.
-- A timing flake in the registration test suite is fixed (test only; nothing in an install changes).
+Checked and already current: `laravel/fortify` 1.44.0, `livewire/livewire` 4.4.10,
+`league/commonmark` 2.10.10, Symfony 8.1.12, PHP 8.4.28, nginx 1.30.8, MySQL 8.4.13.1.
+`composer audit` and `npm audit` both report nothing after this update.
 
 ## Upgrading
 
 ```bash
 cd Guidearr
 git pull
-docker compose up -d --force-recreate --no-deps web
+docker compose up -d --build
 ```
 
-`--no-deps` matters: without it compose also recreates the database container. If you are
-coming from v1.23.33 or earlier, use `docker compose up -d --build` instead and expect the
-database restart described in v1.23.34.
+The build reuses the cached PHP and extension layers, so only the dependency stage runs again.
+Expect about a minute, not the long first build of v1.23.34.
 
-To check it took:
+To check that it took:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' 'http://localhost:8181/index.php%27?option=x&view=a'   # 410
+docker compose exec app php artisan --version   # Laravel Framework 13.46.0
 ```
