@@ -31,6 +31,7 @@ use Laravel\Fortify\Contracts\RegisterResponse as RegisterResponseContract;
 use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\LoginRateLimiter;
 use Laravel\Passkeys\Passkeys;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -166,7 +167,11 @@ class FortifyServiceProvider extends ServiceProvider
 
         RateLimiter::for('login', function (Request $request) {
             $cfg = config('guidearr.auth_limits');
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            // Keyed on the ACCOUNT the address resolves to, not the typed string: MySQL's
+            // utf8mb4 collation ignores characters like a zero-width space, so every such
+            // variant reaches the same user while a string key gave each its own bucket
+            // (GHSA-j2hx-42rj-gx4f). Fortify 1.45 exposes its own resolver for this.
+            $throttleKey = app(LoginRateLimiter::class)->throttleKeyFor($request);
 
             return [
                 // Per account: slows guessing at one person's password.
@@ -194,7 +199,11 @@ class FortifyServiceProvider extends ServiceProvider
         // per address as well as per host so one target can't be hit from many hosts.
         RateLimiter::for('password-email', function (Request $request) {
             $cfg = config('guidearr.auth_limits');
-            $email = Str::transliterate(Str::lower((string) $request->input('email')));
+            // Same collation trap as login: key a known account by id so variants of
+            // its address the database treats as equal can't each get a fresh budget.
+            $email = (string) $request->input('email');
+            $userId = $email === '' ? null : User::where('email', $email)->value('id');
+            $email = $userId ? 'user:'.$userId : Str::transliterate(Str::lower($email));
 
             return [
                 Limit::perMinute($cfg['password_email_per_ip'])->by('pwmail-ip|'.$request->ip()),

@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 /**
@@ -106,5 +109,47 @@ class AuthRateLimitTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertAuthenticatedAs($user->fresh());
+    }
+
+    /**
+     * GHSA-j2hx-42rj-gx4f: MySQL's utf8mb4 collation ignores characters such as a
+     * zero-width space, so "victim\u{200B}@example.com" finds the same row as the real
+     * address. A key built from the typed string gave every such variant its own
+     * budget. SQLite (the test DB) has no such collation, so this pins the key itself:
+     * a known account is throttled by its id, whatever spelling reached it.
+     */
+    public function test_login_limiter_keys_a_known_account_by_id_not_by_the_typed_address(): void
+    {
+        $user = User::factory()->create(['email' => 'victim@example.com']);
+
+        $limits = $this->limitsFor('login', ['email' => 'victim@example.com']);
+
+        $this->assertSame('user:'.$user->id.'|203.0.113.9', $limits[0]->key);
+    }
+
+    public function test_reset_link_limiter_keys_a_known_account_by_id(): void
+    {
+        $user = User::factory()->create(['email' => 'victim@example.com']);
+
+        $keys = array_map(fn ($l) => $l->key, $this->limitsFor('password-email', ['email' => 'victim@example.com']));
+
+        $this->assertContains('pwmail-acct|user:'.$user->id, $keys);
+    }
+
+    public function test_unknown_addresses_still_get_a_per_address_key(): void
+    {
+        $limits = $this->limitsFor('login', ['email' => 'Nobody@Example.com']);
+        $this->assertSame('nobody@example.com|203.0.113.9', $limits[0]->key);
+
+        $keys = array_map(fn ($l) => $l->key, $this->limitsFor('password-email', ['email' => 'Nobody@Example.com']));
+        $this->assertContains('pwmail-acct|nobody@example.com', $keys);
+    }
+
+    /** @return array<int, Limit> */
+    private function limitsFor(string $limiter, array $input): array
+    {
+        $request = Request::create('/x', 'POST', $input, server: ['REMOTE_ADDR' => '203.0.113.9']);
+
+        return (array) RateLimiter::limiter($limiter)($request);
     }
 }
