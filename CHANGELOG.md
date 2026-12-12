@@ -7,6 +7,19 @@ All notable changes to **Guidearr** since v1.18. Newest first.
 
 ---
 
+## Unreleased
+
+**Fixed**
+- **M3U refreshes no longer leave their download behind.** Each M3U refresh downloads the whole list to
+  `storage/app/feeds/dl_<provider>_<id>.m3u`, and the file was removed only when the import returned normally.
+  A download or parse that threw left it there for good. One 587 MB file sat on a live install for three months,
+  for a provider deleted since. It is now removed on every exit. The hourly **Purge deleted-account stores** task
+  (`feed:purge`) also deletes `dl_*.m3u` files untouched for 24 hours, which covers a worker killed mid-import.
+  It goes by modification time, so a download still being written is never touched
+  (`--stale-downloads=0` turns the sweep off). `FeedDownloadCleanupTest`.
+
+---
+
 ## v1.23.40 — Security updates: nginx 1.30.9, Fortify 1.45, Carbon 3.15.2 · 2026-12-12
 
 **Security**
