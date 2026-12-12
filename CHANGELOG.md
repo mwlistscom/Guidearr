@@ -7,6 +7,25 @@ All notable changes to **Guidearr** since v1.18. Newest first.
 
 ---
 
+## Unreleased
+
+**Security**
+- **nginx 1.30.8 → 1.30.9** (`docker-compose.yml` pin, `NginxImageTest` floor). Six advisories; three reach the
+  shipped config: CVE-2026-137663 (use-after-free when discarding a request body), CVE-2026-141133 (memory
+  disclosure via `$document_root`, used by every PHP request's `SCRIPT_FILENAME`) and CVE-2026-141128 (TLS 1.3
+  keepalive segfault, port 7979). Not reachable: `underscores_in_headers`, HTTP/3, `mp4`. **Needs
+  `docker compose up -d --force-recreate --no-deps web`** (a `git pull` alone keeps the old image).
+- **`laravel/fortify` 1.44.0 → 1.45.0** (GHSA-j2hx-42rj-gx4f, low). MySQL's `utf8mb4` collation ignores characters
+  such as a zero-width space, so each spelling of an address got its own login throttle bucket while matching
+  the same account. Our own login limiter (published in `FortifyServiceProvider`, so the package fix alone did
+  not cover it) now uses Fortify's account-based `throttleKeyFor()`, and the reset-link per-account limit keys a
+  known account by id the same way. Here the per-IP limit (20/min) still capped guessing, so the exposure was
+  5 → 20 tries a minute per address, not unlimited. `AuthRateLimitTest` (+3).
+- **`nesbot/carbon` 3.15.1 → 3.15.2** (CVE-2026-141398, CVE-2026-140253, quadratic-time format/interval parsing).
+  No user-supplied format or duration string reaches Carbon here; updated anyway. Narrow update, no riders.
+
+---
+
 ## v1.23.39 — A refresh during an import no longer starts a second import · 2026-12-08
 
 **Fixed**

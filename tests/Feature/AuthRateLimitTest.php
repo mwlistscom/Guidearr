@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -144,7 +145,7 @@ class AuthRateLimitTest extends TestCase
         $this->assertContains('pwmail-acct|nobody@example.com', $keys);
     }
 
-    /** @return array<int, \Illuminate\Cache\RateLimiting\Limit> */
+    /** @return array<int, Limit> */
     private function limitsFor(string $limiter, array $input): array
     {
         $request = Request::create('/x', 'POST', $input, server: ['REMOTE_ADDR' => '203.0.113.9']);
