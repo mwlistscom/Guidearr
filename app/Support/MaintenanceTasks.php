@@ -30,7 +30,7 @@ class MaintenanceTasks
             ],
             'purge' => [
                 'label' => 'Purge deleted-account stores', 'schedule' => 'hourly', 'manual' => true,
-                'desc' => 'Delete leftover SQLite store files for deleted accounts.',
+                'desc' => 'Delete leftover SQLite store files for deleted accounts, and M3U download temp files untouched for 24 hours.',
                 'command' => 'feed:purge',
             ],
             'trim' => [

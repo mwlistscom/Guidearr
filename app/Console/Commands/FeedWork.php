@@ -182,39 +182,47 @@ class FeedWork extends Command
         $tmp = storage_path('app/feeds/dl_'.$provider->id.'_'.$job->msgid.'.m3u');
         @mkdir(dirname($tmp), 0775, true);
 
-        $res = $downloader->download($provider->url, $tmp);
-        if (! $res->ok) {
-            @unlink($tmp);
-            $this->failJob($job, $provider, 'Download failed: '.$res->error);
+        // The download can be hundreds of MB. Remove it on EVERY exit: a parse that throws
+        // used to skip the unlink and leave it in storage/app/feeds for good (a 587 MB one sat
+        // there from 2026-08-31 to 2026-12-12). A worker killed outright still can't run this;
+        // feed:purge sweeps those (FeedPurge::sweepStaleDownloads).
+        try {
+            $res = $downloader->download($provider->url, $tmp);
+            if (! $res->ok) {
+                $this->failJob($job, $provider, 'Download failed: '.$res->error);
 
-            return;
-        }
-        $job->log('info', number_format($res->bytes).' bytes downloaded; parsing.');
-
-        $handle = @fopen($tmp, 'r');
-        if (! $handle) {
-            @unlink($tmp);
-            $this->failJob($job, $provider, 'Could not open downloaded file.');
-
-            return;
-        }
-
-        $store = new ProviderStore($provider->id);
-        $version = substr($job->msgid, 0, 12);
-
-        $n = 0;
-        $store->begin();
-        $result = M3uParser::stream($handle, function (array $c) use ($store, $version, &$n) {
-            $store->upsertChannel($c, $version);
-            if (++$n % 2000 === 0) {
-                $store->commit();
-                usleep(50000);
-                $store->begin();
+                return;
             }
-        });
-        $store->commit();
-        fclose($handle);
-        @unlink($tmp);
+            $job->log('info', number_format($res->bytes).' bytes downloaded; parsing.');
+
+            $handle = @fopen($tmp, 'r');
+            if (! $handle) {
+                $this->failJob($job, $provider, 'Could not open downloaded file.');
+
+                return;
+            }
+
+            $store = new ProviderStore($provider->id);
+            $version = substr($job->msgid, 0, 12);
+
+            $n = 0;
+            $store->begin();
+            $result = M3uParser::stream($handle, function (array $c) use ($store, $version, &$n) {
+                $store->upsertChannel($c, $version);
+                if (++$n % 2000 === 0) {
+                    $store->commit();
+                    usleep(50000);
+                    $store->begin();
+                }
+            });
+            $store->commit();
+            fclose($handle);
+        } finally {
+            if (isset($handle) && is_resource($handle)) {
+                fclose($handle);
+            }
+            @unlink($tmp);
+        }
 
         if ($result['count'] === 0) {
             $this->failJob($job, $provider, 'No channels found — source did not look like a valid M3U.');
