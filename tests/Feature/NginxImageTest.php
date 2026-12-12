@@ -18,10 +18,13 @@ use Tests\TestCase;
  * - 1.30.7: "NGINX2Root", CVE-2026-123007 (HTTP/2 flow control, unauthenticated RCE, public
  *   PoC) and CVE-2026-123633 (HTTP/2 use-after-free). `http2 on` is server-level in
  *   docker/nginx.conf, so it covers the plain-HTTP proxy listener (h2c) as well as 7979.
+ * - 1.30.9: six advisories (Dec 2026), three reachable here: CVE-2026-137663 (use-after-free
+ *   discarding a request body), CVE-2026-141133 (memory disclosure via $document_root, which
+ *   every PHP request uses in SCRIPT_FILENAME) and CVE-2026-141128 (TLS 1.3 keepalive segfault, 7979).
  */
 class NginxImageTest extends TestCase
 {
-    private const MINIMUM = '1.30.8';
+    private const MINIMUM = '1.30.9';
 
     private function webImage(): string
     {
