@@ -1,46 +1,59 @@
-# v1.23.39 — A refresh during an import no longer starts a second import
+# v1.23.40 — Security updates: nginx 1.30.9, Fortify 1.45, Carbon 3.15.2
 
-> **Application code only.** No image rebuild, no database change, no nginx change. `git pull` is
-> enough: the code is bind-mounted, and the feed workers pick it up on their next job. See
+> **Rebuild, and recreate the proxy.** This release changes the nginx image and the PHP
+> dependencies. `git pull` alone delivers **neither**: the old nginx keeps running, and the old
+> packages stay installed (the container logs a warning that the dependencies don't match). See
 > **Upgrading** below.
 
 ---
 
-## Fixed
+## Security
 
-### Pressing Refresh during an import started a second, concurrent import
+### nginx 1.30.8 → 1.30.9
 
-Each provider has a single job in the feed queue. Pressing **Refresh** reset that job to "queued"
-even while a worker was still importing it, and so did re-enabling the provider or using
-**Run** in Admin → Feeds. A second worker then picked up the same provider, and two imports wrote to
-its data at the same time. The visible symptom was a failed run with
-`no such table: guide_new`, because the second import removed the table the first was still
-loading the TV guide into.
+nginx published six advisories fixed in 1.30.9. Three apply to the configuration Guidearr ships:
 
-The run that finished last usually left the data correct, but the failure counted against the
-provider's error budget (four failures disable a provider).
+- **CVE-2026-137663**: use-after-free when nginx discards a request body.
+- **CVE-2026-141133**: memory disclosure through `$document_root`, which every PHP request uses
+  to build `SCRIPT_FILENAME`.
+- **CVE-2026-141128**: a worker crash on TLS 1.3 keepalive connections (the HTTPS port, 7979 by default).
 
-Now:
+The other three need `underscores_in_headers`, HTTP/3 or the `mp4` module, none of which
+Guidearr uses.
 
-- **Refresh, re-enable or Run during an import starts nothing new.** The request joins the run
-  already in progress. Refresh replies "Already refreshing — showing the current run." and the
-  log window follows that run.
-- **A stuck job does not block a provider.** A job that has been "running" for longer than the
-  orphan window (60 minutes by default, `guidearr.feed.orphan_minutes`) belongs to a worker that
-  died, and it can be queued again as before.
-- **Switching a provider off during an import lets that import finish.** Previously the job was
-  deleted while the worker carried on, so switching the provider straight back on queued a
-  duplicate. If the import then fails, it is not retried, because the provider is now off.
-  Switching off a provider whose job is only waiting still cancels the job.
-- Credential changes in progress (Xtream username/password, M3U URL) are protected the same way:
-  no import starts while one is running.
+### Login throttle bypass: Laravel Fortify 1.44 → 1.45 (GHSA-j2hx-42rj-gx4f)
+
+MySQL compares email addresses with a collation that ignores some characters, such as a
+zero-width space. The login throttle was keyed on the address as typed, so each invisible variant
+of a real address got its own budget of attempts while still reaching the same account.
+
+Guidearr has its own copy of the login limiter, so updating the package alone would not have fixed
+it. That limiter now keys a known account by its id, and so does the per-account limit on
+password-reset emails. The per-IP limit (20 attempts a minute) already applied, so this raised
+guessing against one account from 5 to 20 attempts a minute per address. It never removed the
+limit.
+
+### Carbon 3.15.1 → 3.15.2
+
+Two denial-of-service fixes (CVE-2026-141398, CVE-2026-140253) for very long format and duration
+strings. No user input reaches the affected code in Guidearr. Updated anyway.
 
 ## Upgrading
 
 ```bash
 cd Guidearr
 git pull
+docker compose up -d --build
+docker compose up -d --force-recreate --no-deps web
 ```
 
-Nothing to rebuild or restart. If you are coming from v1.23.37 or earlier, run
-`docker compose up -d --build` instead to pick up the v1.23.38 security updates as well.
+The build reuses the cached PHP and extension layers, so only the dependency stage runs again.
+Expect about a minute. The second command starts the proxy on the new nginx image and also
+re-reads `docker/nginx.conf`.
+
+To check that it took:
+
+```bash
+docker compose exec web nginx -v        # nginx/1.30.9
+docker compose exec app php -r 'require "vendor/autoload.php"; echo Composer\InstalledVersions::getPrettyVersion("laravel/fortify"), PHP_EOL;'   # v1.45.0
+```
