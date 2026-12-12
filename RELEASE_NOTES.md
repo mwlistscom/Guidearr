@@ -1,59 +1,41 @@
-# v1.23.40 — Security updates: nginx 1.30.9, Fortify 1.45, Carbon 3.15.2
+# v1.23.41 — M3U refreshes no longer leave their download behind
 
-> **Rebuild, and recreate the proxy.** This release changes the nginx image and the PHP
-> dependencies. `git pull` alone delivers **neither**: the old nginx keeps running, and the old
-> packages stay installed (the container logs a warning that the dependencies don't match). See
+> **Application code only.** No image rebuild, no database change, no nginx change. `git pull` is
+> enough: the code is bind-mounted, and the feed workers pick it up on their next job. See
 > **Upgrading** below.
 
 ---
 
-## Security
+## Fixed
 
-### nginx 1.30.8 → 1.30.9
+### Leftover M3U downloads could fill the disk
 
-nginx published six advisories fixed in 1.30.9. Three apply to the configuration Guidearr ships:
+An M3U provider refresh first downloads the whole playlist into `storage/app/feeds/`
+(`dl_<provider>_<id>.m3u`), then reads it into the provider's store. The download was deleted only
+when the import finished normally. If the download or the parsing failed with an error, or the
+worker was stopped partway through, the file was left behind and nothing ever removed it. Large
+provider lists can be hundreds of megabytes; one install found a 587 MB file left behind three months earlier,
+for a provider that had since been deleted.
 
-- **CVE-2026-137663**: use-after-free when nginx discards a request body.
-- **CVE-2026-141133**: memory disclosure through `$document_root`, which every PHP request uses
-  to build `SCRIPT_FILENAME`.
-- **CVE-2026-141128**: a worker crash on TLS 1.3 keepalive connections (the HTTPS port, 7979 by default).
+Now:
 
-The other three need `underscores_in_headers`, HTTP/3 or the `mp4` module, none of which
-Guidearr uses.
+- **The download is deleted whenever the import ends**, whether it succeeded or failed.
+- **The hourly "Purge deleted-account stores" task also removes leftover downloads** that nothing
+  has written to for 24 hours. That covers a worker that was killed mid-import (a container
+  restart, for example). It goes by modification time, so a download still in progress is never
+  touched, and the provider data files next to it are never matched. Run it by hand from
+  Admin → Maintenance, or `php artisan feed:purge`; `--stale-downloads=0` turns the sweep off.
 
-### Login throttle bypass: Laravel Fortify 1.44 → 1.45 (GHSA-j2hx-42rj-gx4f)
-
-MySQL compares email addresses with a collation that ignores some characters, such as a
-zero-width space. The login throttle was keyed on the address as typed, so each invisible variant
-of a real address got its own budget of attempts while still reaching the same account.
-
-Guidearr has its own copy of the login limiter, so updating the package alone would not have fixed
-it. That limiter now keys a known account by its id, and so does the per-account limit on
-password-reset emails. The per-IP limit (20 attempts a minute) already applied, so this raised
-guessing against one account from 5 to 20 attempts a minute per address. It never removed the
-limit.
-
-### Carbon 3.15.1 → 3.15.2
-
-Two denial-of-service fixes (CVE-2026-141398, CVE-2026-140253) for very long format and duration
-strings. No user input reaches the affected code in Guidearr. Updated anyway.
+If your install has been running for a while, it is worth a look: `ls -lh storage/app/feeds/dl_*`.
+The first hourly run after upgrading deletes any file there older than a day.
 
 ## Upgrading
 
 ```bash
 cd Guidearr
 git pull
-docker compose up -d --build
-docker compose up -d --force-recreate --no-deps web
 ```
 
-The build reuses the cached PHP and extension layers, so only the dependency stage runs again.
-Expect about a minute. The second command starts the proxy on the new nginx image and also
-re-reads `docker/nginx.conf`.
-
-To check that it took:
-
-```bash
-docker compose exec web nginx -v        # nginx/1.30.9
-docker compose exec app php -r 'require "vendor/autoload.php"; echo Composer\InstalledVersions::getPrettyVersion("laravel/fortify"), PHP_EOL;'   # v1.45.0
-```
+Nothing to rebuild or restart. If you are coming from v1.23.39 or earlier, follow the
+[v1.23.40 notes](https://github.com/mwlistscom/Guidearr/releases/tag/v1.23.40) instead: it needs
+`docker compose up -d --build` and a recreate of the `web` container for the nginx and Fortify security updates.
