@@ -51,7 +51,9 @@ ENV COMPOSER_ALLOW_SUPERUSER=1
 # `apk upgrade` first: the official image is rebuilt only now and then, so its Alpine layer lags
 # the distro's own security fixes (2026-11-26: libxml2 three releases behind, one rated high, and
 # PHP parses provider-supplied XMLTV with it). Pulling the base again would not help; this does.
-RUN apk upgrade --no-cache \
+# Docker caches this layer until the line changes, so move the date to pick up newer Alpine fixes.
+RUN echo 'alpine packages as of 2026-12-16' \
+ && apk upgrade --no-cache \
  && apk add --no-cache git unzip libzip-dev icu-dev oniguruma-dev linux-headers \
       libpng-dev libjpeg-turbo-dev libwebp-dev $PHPIZE_DEPS \
  && docker-php-ext-configure gd --with-jpeg --with-webp \
