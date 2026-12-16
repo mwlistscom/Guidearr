@@ -40,8 +40,8 @@ docker compose up -d --build
 docker compose exec web nginx -s reload
 ```
 
-The build recompiles the PHP extensions this time, so allow 10 to 15 minutes on a small machine. The
-site stays up while it builds. The last command points the proxy at the new app container; without it
+The build recompiles the PHP extensions this time: usually a few minutes, up to 15 on a small machine.
+The site stays up while it builds. The last command points the proxy at the new app container; without it
 you may see 502 errors.
 
 To check that it took:
