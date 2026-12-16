@@ -2,8 +2,26 @@
 
 All notable changes to **Guidearr** since v1.18. Newest first.
 
-> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40 and v1.23.41.
+> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41 and v1.23.42.
 > Intermediate entries (1.21.0–1.22.2, 1.22.4) were development iterations rolled into the next tagged release.
+
+---
+
+## v1.23.42 — Security updates: Symfony 8.1.15, SQLite, Vite · 2026-12-16
+
+**Security**
+- **Symfony 8.1.12 → 8.1.15** (all `symfony/*` components, held on 8.1.x; the 2026-12-16 advisory batch). The one
+  that matters here is CVE-2026-149603 (high) in `http-foundation`: a crafted multipart body can make `FileBag`
+  build an `UploadedFile` with a client-chosen path. It runs while the request is being built, before any login
+  check, so it can reveal whether a file exists on the server, or open a connection through an `ftp://` path. The
+  batch also has `mime`/`mailer` fixes (CVE-2026-149604, -149605, -149606, -149607, -149610) for the code that
+  sends account emails. Most of the rest is in parts Guidearr does not use (HttpCache, Symfony's UriSigner).
+- **Alpine packages refreshed in the app image** (sqlite-libs 3.54.1-r1, CVE-2026-119586; curl 8.24.0, busybox).
+  Docker caches the `apk upgrade` layer until its line changes, so the line now carries a date to move.
+- **Vite 8.1.6 → 8.1.7** (GHSA-p4f5-76q4-ffq7, critical). It affects a dev server exposed to the network only;
+  the image uses Vite at build time and never runs it. Dev-only `laravel/pint` also moves to 1.33.0.
+
+**Needs `docker compose up -d --build`.**
 
 ---
 
