@@ -1,41 +1,55 @@
-# v1.23.41 — M3U refreshes no longer leave their download behind
+# v1.23.42 — Security updates: Symfony 8.1.15, SQLite, Vite
 
-> **Application code only.** No image rebuild, no database change, no nginx change. `git pull` is
-> enough: the code is bind-mounted, and the feed workers pick it up on their next job. See
-> **Upgrading** below.
+> **Rebuild needed.** This release changes the PHP dependencies and the app image. `git pull` alone
+> does **not** deliver it: the old packages stay installed. See **Upgrading** below.
 
 ---
 
-## Fixed
+## Security
 
-### Leftover M3U downloads could fill the disk
+### Symfony 8.1.12 → 8.1.15
 
-An M3U provider refresh first downloads the whole playlist into `storage/app/feeds/`
-(`dl_<provider>_<id>.m3u`), then reads it into the provider's store. The download was deleted only
-when the import finished normally. If the download or the parsing failed with an error, or the
-worker was stopped partway through, the file was left behind and nothing ever removed it. Large
-provider lists can be hundreds of megabytes; one install found a 587 MB file left behind three months earlier,
-for a provider that had since been deleted.
+Symfony published a large batch of security fixes on 16 December 2026. Guidearr uses several of the
+affected components through Laravel. The most important one here:
 
-Now:
+- **CVE-2026-149603** (high): a crafted file upload request can make the application treat any path on
+  the server as an uploaded file. This happens while the request is being read, before any login
+  check. It can reveal whether a given file exists on the server, or make the server open a
+  connection to another host.
 
-- **The download is deleted whenever the import ends**, whether it succeeded or failed.
-- **The hourly "Purge deleted-account stores" task also removes leftover downloads** that nothing
-  has written to for 24 hours. That covers a worker that was killed mid-import (a container
-  restart, for example). It goes by modification time, so a download still in progress is never
-  touched, and the provider data files next to it are never matched. Run it by hand from
-  Admin → Maintenance, or `php artisan feed:purge`; `--stale-downloads=0` turns the sweep off.
+The batch also fixes several problems in the code that builds and sends email (CVE-2026-149604,
+CVE-2026-149605, CVE-2026-149606, CVE-2026-149607, CVE-2026-149610), which Guidearr uses for
+verification and password-reset messages. Most of the remaining fixes are in features Guidearr doesn't use.
 
-If your install has been running for a while, it is worth a look: `ls -lh storage/app/feeds/dl_*`.
-The first hourly run after upgrading deletes any file there older than a day.
+### SQLite and other system packages in the app image
+
+The image picks up current Alpine packages, including a SQLite fix (CVE-2026-119586).
+
+### Vite 8.1.6 → 8.1.7
+
+GHSA-p4f5-76q4-ffq7 is rated critical, but it only affects a Vite **development server** exposed to the
+network. Guidearr uses Vite only to build its assets, so a normal install was never exposed. If you run
+`npm run dev` with `--host`, update your local packages with `npm ci`.
 
 ## Upgrading
 
 ```bash
 cd Guidearr
 git pull
+docker compose up -d --build
+docker compose exec web nginx -s reload
 ```
 
-Nothing to rebuild or restart. If you are coming from v1.23.39 or earlier, follow the
-[v1.23.40 notes](https://github.com/mwlistscom/Guidearr/releases/tag/v1.23.40) instead: it needs
-`docker compose up -d --build` and a recreate of the `web` container for the nginx and Fortify security updates.
+The build recompiles the PHP extensions this time, so allow 10 to 15 minutes on a small machine. The
+site stays up while it builds. The last command points the proxy at the new app container; without it
+you may see 502 errors.
+
+To check that it took:
+
+```bash
+docker compose exec app php -r 'require "vendor/autoload.php"; echo Composer\InstalledVersions::getPrettyVersion("symfony/http-foundation"), PHP_EOL;'   # v8.1.15
+```
+
+There are no database or nginx configuration changes. If you are coming from v1.23.39 or earlier, also
+recreate the proxy as described in the
+[v1.23.40 notes](https://github.com/mwlistscom/Guidearr/releases/tag/v1.23.40).
