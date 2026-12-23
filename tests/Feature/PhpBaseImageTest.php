@@ -17,10 +17,13 @@ use Tests\TestCase;
  *   crafted multipart body, parsed before any application code runs.
  * - 8.4.28: CVE-2026-129289 (PHP-FPM request smuggling), CVE-2026-115560 (session
  *   serializer), CVE-2026-129496 (timezone cache use-after-free).
+ * - 8.4.29: CVE-2026-150690 / CVE-2026-150691 (OPcache and JIT worker crashes), CVE-2024-8928
+ *   (aborted requests leave temp files), CVE-2026-150739 (DateTimeZone DoS), CVE-2026-151083
+ *   (mysqlnd over-reads), CVE-2026-151070 (gb18030 escaping).
  */
 class PhpBaseImageTest extends TestCase
 {
-    private const MINIMUM = '8.4.28';
+    private const MINIMUM = '8.4.29';
 
     private function baseTag(): string
     {
