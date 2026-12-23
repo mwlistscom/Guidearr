@@ -2,8 +2,29 @@
 
 All notable changes to **Guidearr** since v1.18. Newest first.
 
-> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41 and v1.23.42.
+> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42 and v1.23.43.
 > Intermediate entries (1.21.0–1.22.2, 1.22.4) were development iterations rolled into the next tagged release.
+
+---
+
+## v1.23.43 — Security updates: PHP 8.4.29, phpseclib, CommonMark, Guzzle · 2026-12-23
+
+**Security**
+- **PHP 8.4.28 → 8.4.29** (`Dockerfile` pin, `PhpBaseImageTest` floor). Fifteen advisories; the ones that reach a
+  PHP-FPM install are CVE-2026-150690 and CVE-2026-150691 (OPcache and JIT memory errors that crash workers),
+  CVE-2024-8928 (temp files left by aborted requests can fill the disk), CVE-2026-150739 (`DateTimeZone` DoS),
+  CVE-2026-151083 (mysqlnd over-reads) and CVE-2026-151070 (gb18030 escaping; Guidearr uses utf8mb4). The Apache,
+  SOAP and Firebird fixes don't apply.
+- **phpseclib 3.0.59 → 3.0.60** (the 2026-12-21 batch: one critical, X509 trusting a certificate fetched through
+  AIA, plus RSA/DSA key-size, ASN.1 and SSH2 DoS fixes). It comes in through Socialite; Guidearr never calls it.
+- **league/commonmark 2.10.10 → 2.11.1** (GHSA-3jp3-hwvj-8g9p, table and placeholder limits could be sidestepped).
+- **guzzlehttp/guzzle 7.17.4 → 7.19.1** with **psr7 2.13.8** (GHSA-jxpx-53gf-mvvw, high: a `Proxy` request
+  header chooses the HTTP proxy). It affects CLI application servers such as RoadRunner; Guidearr runs PHP-FPM,
+  where it cannot be reached.
+- **Alpine packages refreshed in the app image** (busybox 1.38.0-r13: CVE-2025-60876, CVE-2026-124747,
+  CVE-2026-38755).
+
+**Needs `docker compose up -d --build`, then `docker compose exec web nginx -s reload`.**
 
 ---
 
