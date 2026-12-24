@@ -10,6 +10,7 @@ use App\Support\Settings;
 use App\Support\ThreatFeed;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 
 class AdminController extends Controller
 {
@@ -17,11 +18,31 @@ class AdminController extends Controller
     {
         return view('admin.dashboard', [
             'userCount' => User::count(),
+            'signedIn'  => $this->signedInCount(),
             'pending'   => User::where('status', 'pending')->count(),
             'banned'    => User::where('status', 'banned')->count(),
             'sys'       => $this->systemStats(),
             'update'    => ReleaseCheck::status(),
         ]);
+    }
+
+    /**
+     * Distinct users with a session active within the session lifetime, or null when sessions are not in
+     * the database. Expired rows linger until session GC and logging out clears user_id, so the
+     * last_activity window is what makes this "signed in" rather than "ever signed in".
+     */
+    private function signedInCount(): ?int
+    {
+        if (config('session.driver') !== 'database') {
+            return null;
+        }
+
+        return DB::connection(config('session.connection'))
+            ->table(config('session.table', 'sessions'))
+            ->whereNotNull('user_id')
+            ->where('last_activity', '>=', now()->subMinutes((int) config('session.lifetime'))->getTimestamp())
+            ->distinct()
+            ->count('user_id');
     }
 
     /** Best-effort host/app resource snapshot for the Status page. All fields are null-safe. */

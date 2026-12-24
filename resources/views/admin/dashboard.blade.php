@@ -22,6 +22,7 @@
 @endif
 <div class="stats">
     <div class="stat"><span class="n">{{ $userCount }}</span><span class="l">Users</span></div>
+    <div class="stat" title="Distinct users with a session active in the last {{ (int) config('session.lifetime') }} minutes"><span class="n">{{ $signedIn ?? '—' }}</span><span class="l">Signed in</span></div>
     <div class="stat"><span class="n">{{ $pending }}</span><span class="l">Pending</span></div>
     <div class="stat"><span class="n">{{ $banned }}</span><span class="l">Banned</span></div>
     <div class="stat"><span class="n">{{ config('guidearr.version') }}</span><span class="l">Version</span></div>
