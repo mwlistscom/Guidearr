@@ -29,10 +29,10 @@ class XmltvParser
     public const MAX_TEXT = 65536;
 
     /**
-     * @param  callable  $onChannel    fn(array{tvg_id,display_name,icon})
+     * @param  callable  $onChannel  fn(array{tvg_id,display_name,icon})
      * @param  callable  $onProgramme  fn(array{tvg_id,start,stop,timeshift,title,sub_title,desc,category,episode_num,icon,year,rating,info})
-     * @param  int|null  $minStop      drop programmes whose stop is before this unix time (e.g. now-6h)
-     * @param  int|null  $maxStart     drop programmes that start after this unix time (the guide horizon)
+     * @param  int|null  $minStop  drop programmes whose stop is before this unix time (e.g. now-6h)
+     * @param  int|null  $maxStart  drop programmes that start after this unix time (the guide horizon)
      * @return array{channels:int,programmes:int,skipped:int}
      */
     public static function stream(string $path, callable $onChannel, callable $onProgramme, ?int $minStop = null, ?int $maxStart = null): array
@@ -41,9 +41,9 @@ class XmltvParser
             throw new \RuntimeException('XMLTV file is compressed or binary; decompress it with GuideFile::inflate() first.');
         }
 
-        $r = new XMLReader();
+        $r = new XMLReader;
         if (! @$r->open($path, null, LIBXML_NONET)) {
-            throw new \RuntimeException('Could not open XMLTV file: ' . $path);
+            throw new \RuntimeException('Could not open XMLTV file: '.$path);
         }
 
         $channels = 0;
@@ -64,6 +64,7 @@ class XmltvParser
                         $e = self::readElement($r, ['id']);
                         if ($e === null) {
                             $skipped++;
+
                             continue;
                         }
                         $c = self::channel($e);
@@ -75,6 +76,7 @@ class XmltvParser
                         $e = self::readElement($r, ['start', 'stop', 'channel']);
                         if ($e === null) {
                             $skipped++;
+
                             continue;
                         }
                         $p = self::programme($e);
@@ -106,12 +108,16 @@ class XmltvParser
     public static function looksLikeXml(string $path): bool
     {
         $h = @fopen($path, 'rb');
-        if (! $h) { return false; }
+        if (! $h) {
+            return false;
+        }
         $head = (string) fread($h, 512);
         fclose($h);
         $head = ltrim($head, "\xEF\xBB\xBF \t\r\n");      // strip BOM/whitespace
         $low = strtolower($head);
-        if (str_contains($low, '<!doctype html') || str_contains($low, '<html')) { return false; }
+        if (str_contains($low, '<!doctype html') || str_contains($low, '<html')) {
+            return false;
+        }
 
         return str_contains($low, '<?xml') || str_contains($low, '<tv');
     }
@@ -215,16 +221,16 @@ class XmltvParser
         }
 
         return [
-            'tvg_id'       => Utf8::cut($tvg, 125),
+            'tvg_id' => Utf8::cut($tvg, 125),
             'display_name' => Utf8::cut($name, 256),
-            'icon'         => $e['icon'],
+            'icon' => $e['icon'],
         ];
     }
 
     private static function programme(array $e): array
     {
         $startRaw = $e['attrs']['start'] ?? '';
-        $stopRaw  = $e['attrs']['stop'] ?? '';
+        $stopRaw = $e['attrs']['stop'] ?? '';
 
         $timeshift = '+0000';
         $sp = explode(' ', trim($stopRaw), 2);
@@ -236,18 +242,18 @@ class XmltvParser
 
         return [
             'tvg_id' => substr(trim($e['attrs']['channel'] ?? ''), 0, 125),
-            'start'  => self::ts($startRaw),
-            'stop'   => self::ts($stopRaw),
+            'start' => self::ts($startRaw),
+            'stop' => self::ts($stopRaw),
             'timeshift' => $timeshift,
-            'title'       => substr(trim($t['title'] ?? ''), 0, 512),
-            'sub_title'   => substr(trim($t['sub-title'] ?? ''), 0, 512),
-            'desc'        => $t['desc'] ?? '',
-            'category'    => substr(trim($t['category'] ?? ''), 0, 128),
+            'title' => substr(trim($t['title'] ?? ''), 0, 512),
+            'sub_title' => substr(trim($t['sub-title'] ?? ''), 0, 512),
+            'desc' => $t['desc'] ?? '',
+            'category' => substr(trim($t['category'] ?? ''), 0, 128),
             'episode_num' => substr(trim($t['episode-num'] ?? ''), 0, 64),
-            'icon'        => $e['icon'],
-            'year'        => substr(trim($t['date'] ?? ''), 0, 8),
-            'rating'      => substr(trim($e['rating']), 0, 32),
-            'info'        => null,
+            'icon' => $e['icon'],
+            'year' => substr(trim($t['date'] ?? ''), 0, 8),
+            'rating' => substr(trim($e['rating']), 0, 32),
+            'info' => null,
         ];
     }
 
@@ -259,10 +265,10 @@ class XmltvParser
             return 0;
         }
         $parts = explode(' ', $s, 2);
-        $t  = substr(str_pad($parts[0], 14, '0'), 0, 14);
+        $t = substr(str_pad($parts[0], 14, '0'), 0, 14);
         $tz = isset($parts[1]) && $parts[1] !== '' ? str_replace(' ', '', $parts[1]) : '+0000';
 
-        $dt = \DateTimeImmutable::createFromFormat('YmdHisO', $t . $tz)
+        $dt = \DateTimeImmutable::createFromFormat('YmdHisO', $t.$tz)
             ?: \DateTimeImmutable::createFromFormat('YmdHis', $t, new \DateTimeZone('UTC'));
 
         return $dt ? $dt->getTimestamp() : 0;

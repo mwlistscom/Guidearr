@@ -1,69 +1,74 @@
-# v1.23.43 — Security updates: PHP 8.4.29, phpseclib, CommonMark, Guzzle
+# v1.23.44 — Guide imports can no longer exhaust the disk or memory
 
-> **Rebuild needed.** This release moves the PHP base image and changes the PHP dependencies. `git pull`
-> alone does **not** deliver it: the old PHP and the old packages stay installed. See **Upgrading** below.
+> **Rebuild needed.** Run `git pull && docker compose up -d --build`, then `docker compose exec web nginx -s reload`.
+> The code fixes arrive with `git pull` alone, but the new memory ceilings only apply once the containers are
+> recreated, and the pki-framework update only once the image is rebuilt. Skip the nginx reload and every page
+> answers 502 until it happens (the app container gets a new address).
 
 ---
 
 ## Security
 
-### PHP 8.4.28 → 8.4.29
+Guide URLs are chosen by users, so a guide file is attacker-controlled. Any signed-up user could add a provider
+whose guide would take the server down. This release puts a ceiling on every step of a guide import.
 
-PHP 8.4.29 (17 December 2026) fixes fifteen security issues. The ones that affect Guidearr, which runs
-PHP-FPM:
+### Gzip bombs could fill the disk
 
-- **CVE-2026-150690, CVE-2026-150691**: memory errors in OPcache and the JIT that can crash PHP workers.
-  A crashed worker drops the request it was serving.
-- **CVE-2024-8928**: requests aborted mid-upload can leave temporary files behind until the disk fills.
-- **CVE-2026-150739**: a time-zone lookup that can loop for a very long time (denial of service).
-- **CVE-2026-151083**: the MySQL driver can read past the end of a packet from the database server.
-- **CVE-2026-151070**: an escaping bypass with the gb18030 character set. Guidearr uses utf8mb4, so this
-  is fixed for completeness.
+Compressed guides (`.xml.gz` EPG URLs, XMLTV providers, Xtream panels that serve a raw gzip file) were decompressed
+with no limit on the output. The download itself was capped at about 1.2 GB, but a gzip file a few megabytes long
+can expand to hundreds of gigabytes. The disk would fill, and MySQL, the logs and every playlist store with it.
 
-The Apache module, SOAP and Firebird fixes don't apply to Guidearr.
+Decompression now stops at **`GUIDE_MAX_BYTES`** (default about 1.2 GB). The import reports the guide as too large
+and keeps the guide it already had.
 
-### phpseclib 3.0.59 → 3.0.60
+### One oversized XML element could exhaust memory
 
-A large batch published on 21 December 2026, including one critical certificate-trust issue and several
-denial-of-service fixes. phpseclib comes in as a dependency of the social sign-in library; Guidearr
-doesn't call it, so none of these can be reached through the app. It is updated anyway.
+The parser expanded each `<channel>` and `<programme>` element whole. That memory is allocated by libxml, outside
+PHP's `memory_limit`, so a 16 MB file containing one element with millions of children could use all of the host's
+memory. In testing, the old parser was killed for running out of memory in a 400 MB container on exactly that file;
+the new one parsed it in 51 MB.
 
-### CommonMark 2.10.10 → 2.11.1
+Elements are now read node by node, keeping only the fields Guidearr stores:
 
-GHSA-3jp3-hwvj-8g9p: the limits that protect Markdown rendering from oversized tables could be
-sidestepped.
+- an element with more than 2,000 nodes is skipped, and parsing carries on with the next one;
+- each text field keeps at most 64 KB;
+- the parser refuses compressed input instead of letting libxml inflate it without limit.
 
-### Guzzle 7.17.4 → 7.19.1
+On a normal guide, the output is identical to the old parser's, and it is about 25% faster.
 
-GHSA-jxpx-53gf-mvvw is rated high: a `Proxy` header on an incoming request can choose the proxy for the
-application's outgoing requests. It affects PHP running under the CLI as an application server (for
-example RoadRunner). Guidearr runs PHP-FPM and is not affected; the update keeps the dependency current.
+### Xtream responses are capped
 
-### System packages in the app image
+- The login check in the add and edit provider forms read the panel's whole answer inside a web request. It now
+  stops at 1 MB (a real answer is a few KB).
+- Xtream API responses during a refresh are capped at **`FEED_API_MAX_BYTES`** (128 MB). That is below PHP's 256 MB
+  limit, so an oversized response fails with a clear message instead of a fatal error.
 
-The image picks up current Alpine packages, including busybox fixes (CVE-2025-60876, CVE-2026-124747,
-CVE-2026-38755).
+### spomky-labs/pki-framework 1.6.4 → 1.6.5
+
+Certificate-chain fixes. They can't be reached in Guidearr, which only accepts passkeys with "none" attestation.
+
+## Added
+
+- **"Signed in" box** on the admin Status page, next to Users: the number of distinct users with a live session.
+
+## Changed
+
+- **Memory ceilings** for the `app`, `worker` and `scheduler` containers (1.5 GB, 1.5 GB and 1 GB). If anything gets
+  past PHP's own limit, the kernel kills that process inside its container, and Docker restarts it, instead of the
+  whole host running out of memory and hanging. Raise them in `.env` with `APP_MEM_LIMIT`, `WORKER_MEM_LIMIT` and
+  `SCHEDULER_MEM_LIMIT` if a very large provider needs more.
+- Programmes more than **`GUIDE_MAX_DAYS`** (14) days ahead are no longer stored. Some providers list placeholder
+  entries a year out, which only made the guide tables bigger.
+
+## Fixed
+
+- When an Xtream panel returns something other than XMLTV for its guide (an HTML error page, for example), the
+  import now says so and keeps the stored guide, as the M3U guide path already did.
 
 ## Upgrading
 
 ```bash
-cd Guidearr
 git pull
 docker compose up -d --build
 docker compose exec web nginx -s reload
 ```
-
-The build pulls the new PHP base image and recompiles the PHP extensions: usually a few minutes, up to 15
-on a small machine. The site stays up while it builds. The last command points the proxy at the new app
-container; **without it you may see 502 errors** on every page.
-
-To check that it took:
-
-```bash
-docker compose exec app php -v | head -1   # PHP 8.4.29
-docker compose exec app php -r 'require "vendor/autoload.php"; echo Composer\InstalledVersions::getPrettyVersion("phpseclib/phpseclib"), PHP_EOL;'   # 3.0.60
-```
-
-There are no database or nginx configuration changes. If you are coming from v1.23.39 or earlier, also
-recreate the proxy as described in the
-[v1.23.40 notes](https://github.com/mwlistscom/Guidearr/releases/tag/v1.23.40).

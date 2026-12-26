@@ -47,8 +47,12 @@ class GuideImportHardeningTest extends TestCase
         $programmes = [];
         $r = XmltvParser::stream(
             $path,
-            function (array $c) use (&$channels) { $channels[] = $c; },
-            function (array $p) use (&$programmes) { $programmes[] = $p; },
+            function (array $c) use (&$channels) {
+                $channels[] = $c;
+            },
+            function (array $p) use (&$programmes) {
+                $programmes[] = $p;
+            },
             null,
             $maxStart,
         );
@@ -189,7 +193,7 @@ XML;
             }
             config(['guidearr.outbound.allow_private' => true]);
 
-            $r = (new ProviderValidator())->validate('xtream', "http://127.0.0.1:{$port}", 'u', 'p');
+            $r = (new ProviderValidator)->validate('xtream', "http://127.0.0.1:{$port}", 'u', 'p');
         } finally {
             proc_terminate($server);
             proc_close($server);
