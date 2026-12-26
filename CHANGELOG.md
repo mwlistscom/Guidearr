@@ -2,8 +2,43 @@
 
 All notable changes to **Guidearr** since v1.18. Newest first.
 
-> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42 and v1.23.43.
+> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43 and v1.23.44.
 > Intermediate entries (1.21.0–1.22.2, 1.22.4) were development iterations rolled into the next tagged release.
+
+---
+
+## v1.23.44 — Guide imports can no longer exhaust the disk or memory · 2026-12-26
+
+**Security**
+- **Gzip bombs in guide files.** A compressed XMLTV guide (an M3U provider's EPG URL, an XMLTV provider, or an Xtream
+  panel serving a raw `.xml.gz`) was decompressed with no limit on the output. The download is capped, but a small
+  file can expand to hundreds of gigabytes, filling the disk that MySQL and every store live on. Any signed-up user
+  could trigger it. Decompression now stops at `GUIDE_MAX_BYTES` (default ~1.2 GB) and the stored guide is kept.
+- **Oversized XML elements.** The parser expanded each `<channel>`/`<programme>` into a DOM. That memory belongs to
+  libxml, which PHP's `memory_limit` does not count, so a 16 MB file with one very wide element could exhaust the
+  host. Elements are now read node by node and skipped past 2,000 nodes; each text field keeps at most 64 KB; the
+  parser refuses compressed input instead of letting libxml inflate it unbounded.
+- **Xtream responses.** The login check in the add/edit provider form read the whole answer into the web request;
+  it now stops at 1 MB. Xtream API responses during a refresh are capped at `FEED_API_MAX_BYTES` (128 MB, under
+  PHP's 256 MB limit) with a clear error instead of a fatal one.
+- **spomky-labs/pki-framework 1.6.4 → 1.6.5.** Certificate-chain fixes; not reachable in Guidearr, which only accepts
+  passkeys with "none" attestation.
+
+**Added**
+- **"Signed in" box** on the admin Status page: distinct users with a live session.
+
+**Changed**
+- **Memory ceilings for `app`, `worker` and `scheduler`** in `docker-compose.yml` (1.5 GB, 1.5 GB, 1 GB; override with
+  `APP_MEM_LIMIT`, `WORKER_MEM_LIMIT`, `SCHEDULER_MEM_LIMIT`). A runaway process is now killed inside its container
+  and restarted, instead of the whole host running out of memory.
+- Programmes more than `GUIDE_MAX_DAYS` (14) ahead are no longer stored. Some providers list placeholder entries a
+  year out.
+
+**Fixed**
+- An Xtream guide that is not XMLTV (an HTML error page) is now reported as such and the stored guide kept, as the
+  M3U guide path already did.
+
+**Needs `docker compose up -d --build`, then `docker compose exec web nginx -s reload`.**
 
 ---
 

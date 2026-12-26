@@ -93,6 +93,13 @@ return [
     // Background feed downloader limits (all overridable via .env).
     'feed' => [
         'max_bytes'        => (int) env('FEED_MAX_BYTES', 1288490188), // ~1.2 GB hard cap
+        // Guide URLs are user-supplied, so every size below is a ceiling an attacker can push
+        // against. A compressed guide may not expand past guide_max_bytes (a gzip "bomb" would
+        // otherwise fill the disk); programmes more than guide_max_days ahead are not stored; an
+        // Xtream API (JSON) response is held in memory, so its cap stays under PHP's memory_limit.
+        'guide_max_bytes'  => (int) env('GUIDE_MAX_BYTES', 1288490188), // ~1.2 GB decompressed
+        'guide_max_days'   => (int) env('GUIDE_MAX_DAYS', 14),
+        'api_max_bytes'    => (int) env('FEED_API_MAX_BYTES', 134217728), // 128 MB
         'connect_timeout'  => (int) env('FEED_CONNECT_TIMEOUT', 30),   // seconds
         'timeout'          => (int) env('FEED_TIMEOUT', 1200),         // seconds (20 min) — absolute cap for a *progressing* transfer
         // Abort a STALLED transfer fast: if throughput stays below low_speed_limit

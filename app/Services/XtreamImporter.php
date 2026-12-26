@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\GuideFile;
 use App\Support\OutboundUrl;
 
 use App\Support\Utf8;
@@ -17,7 +18,16 @@ use App\Models\Provider;
  */
 class XtreamImporter
 {
-    private const SIZE_CAP = 300 * 1024 * 1024; // 300 MB hard cap, matching the reference
+    private const SIZE_CAP = 300 * 1024 * 1024; // 300 MB hard cap on the guide download, matching the reference
+
+    /**
+     * Cap on a JSON API response. It is held in memory and decoded there, so it must stay well under
+     * PHP's memory_limit, or a huge response kills the job with a fatal error instead of an error message.
+     */
+    private static function apiCap(): int
+    {
+        return max(1, (int) config('guidearr.feed.api_max_bytes', 134217728));
+    }
 
     /** scheme://host:port derived from the provider's panel URL. */
     public static function baseUrl(Provider $provider): string
@@ -170,17 +180,39 @@ class XtreamImporter
             $log('Guide download failed: ' . $e->getMessage() . ' — keeping the previously stored guide.');
         }
 
+        // A panel may serve a raw .xml.gz with no Content-Encoding, which curl leaves compressed.
+        // Inflate it with a cap on the output, so a small file cannot expand to fill the disk.
+        if ($bytes > 0 && is_file($path) && GuideFile::isGzip($path)) {
+            $gz = $path . '.gz';
+            @rename($path, $gz);
+            if ($why = GuideFile::inflate($gz, $path)) {
+                $failed = true;
+                $bytes = 0;
+                $log("Guide file {$why} — keeping the previously stored guide.");
+            }
+            @unlink($gz);
+        }
+        if ($bytes > 0 && is_file($path) && ! XmltvParser::looksLikeXml($path)) {
+            $failed = true;
+            $bytes = 0;
+            $log('Guide is not XMLTV (HTML or other content) — keeping the previously stored guide.');
+        }
+
         if ($bytes > 0 && is_file($path)) {
             $minStop = now()->timestamp - 6 * 3600; // keep programmes ending within the last 6h or later
             $store->guideReloadBegin();
-            XmltvParser::stream(
+            $parsed = XmltvParser::stream(
                 $path,
                 fn (array $c) => $store->guideChannel($c['tvg_id'], $c['display_name'], $c['icon']),
                 fn (array $p) => $store->guideProgramme($p),
                 $minStop,
+                M3uGuideImporter::horizon(),
             );
             $guide = $store->guideReloadCommit();
             @unlink($path);
+            if ($parsed['skipped'] > 0) {
+                $log("Skipped {$parsed['skipped']} oversized guide entries (more than " . XmltvParser::MAX_NODES . ' XML nodes each).');
+            }
             if ($provider->enhance_guide) {
                 $enh = $store->enhanceGuideFromChannelNames();
                 $guide['enhanced'] = $enh['added'];
@@ -235,7 +267,7 @@ class XtreamImporter
             CURLOPT_HTTPHEADER => ['Accept: application/json, */*;q=0.8', 'User-Agent: Guidearr/1.x'],
             CURLOPT_WRITEFUNCTION => function ($c, $data) use (&$bytes, &$buf) {
                 $bytes += strlen($data);
-                if ($bytes > self::SIZE_CAP) {
+                if ($bytes > self::apiCap()) {
                     return -1; // abort: exceeds cap
                 }
                 $buf .= $data;
@@ -252,6 +284,9 @@ class XtreamImporter
         $err  = curl_errno($ch);
         curl_close($ch);
 
+        if ($err === CURLE_WRITE_ERROR && $bytes > self::apiCap()) {
+            throw new \RuntimeException('API response is larger than ' . GuideFile::mb(self::apiCap()) . '.');
+        }
         if ($err && $err !== CURLE_WRITE_ERROR) {
             throw new \RuntimeException('HTTP error fetching API: ' . curl_strerror($err));
         }
