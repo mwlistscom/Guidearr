@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\FeedLog;
 use App\Models\FeedQueue;
 use App\Models\Playlist;
 use App\Models\Provider;
 use App\Models\User;
+use App\Services\M3uDownloader;
 use App\Services\PlaylistStore;
 use App\Services\ProviderStore;
 use App\Services\SchedulesDirect\Client;
@@ -358,7 +360,7 @@ class SchedulesDirectTest extends TestCase
 
     private function m3uSource(User $u): Provider
     {
-        $this->app->instance(\App\Services\M3uDownloader::class, new class extends \App\Services\M3uDownloader
+        $this->app->instance(M3uDownloader::class, new class extends M3uDownloader
         {
             public function __construct() {}
 
@@ -386,7 +388,7 @@ class SchedulesDirectTest extends TestCase
 
         $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
 
-        $this->assertTrue(\App\Models\FeedLog::where('provider_id', $src->id)->where('message', 'like', 'Rebuilding the Schedules Direct guide%')->exists());
+        $this->assertTrue(FeedLog::where('provider_id', $src->id)->where('message', 'like', 'Rebuilding the Schedules Direct guide%')->exists());
         $this->assertTrue(FeedQueue::where('provider_id', $sd->id)->exists(), 'the Schedules Direct guide was queued for a rebuild');
     }
 
