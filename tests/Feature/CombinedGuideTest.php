@@ -53,7 +53,8 @@ class CombinedGuideTest extends TestCase
             '/status' => ['lineups' => [['lineup' => 'USA-TEST-X', 'modified' => '2026-12-01']], 'code' => 0],
             '/lineups/USA-TEST-X' => ['map' => [['stationID' => '10142', 'channel' => '202'], ['stationID' => '20000', 'channel' => '300']],
                 'stations' => [['stationID' => '10142', 'name' => 'CNN', 'callsign' => 'CNN'], ['stationID' => '20000', 'name' => 'HBO', 'callsign' => 'HBO']]],
-            '/schedules/md5' => array_combine($stations, array_map(fn () => [$today => ['code' => 0, 'md5' => 'm']], $stations)) ?: (object) [],
+            '/schedules/md5' => array_combine($stations, array_map(fn ($s) => $s === '20000' ? [$today => ['code' => 7100, 'message' => 'no data']]
+                : [$today => ['code' => 0, 'md5' => 'm']], $stations)) ?: (object) [],
             '/schedules' => array_map(fn ($s) => ['stationID' => $s, 'metadata' => ['startDate' => $today, 'md5' => 'm'],
                 'programs' => [['programID' => 'EP0000000'.$s, 'airDateTime' => $start, 'duration' => 3600, 'md5' => 'p']]], $stations),
             '/programs' => array_map(fn ($pid) => ['programID' => $pid, 'md5' => 'p', 'titles' => [['title120' => 'SD '.$pid]]], (array) $body),
@@ -257,6 +258,7 @@ class CombinedGuideTest extends TestCase
         $this->assertStringStartsWith('SD ', $this->titles($cg)['CNN.us']);
         $this->assertStringContainsString('SD EP', $this->epg());
 
+        FeedQueue::query()->delete();
         SdAccess::select(null);
         $this->assertStringNotContainsString('SD EP', $this->epg(), 'nothing from Schedules Direct is served once the user is not allowed');
         $this->assertSame('queued', FeedQueue::where('provider_id', $cg->id)->value('state'), 'and a rebuild is queued');
@@ -270,7 +272,8 @@ class CombinedGuideTest extends TestCase
         $this->freezeSecond();
         $me = $this->user();
         SdAccess::select($me->id);
-        $src = $this->source($me, [['US: CNN', 'NEWS', 'CNN.us']]);
+        // HBO is a station Schedules Direct has no schedule for: it must not be re-requested forever.
+        $src = $this->source($me, [['US: CNN', 'NEWS', 'CNN.us'], ['US: HBO', 'MOVIES', 'HBO.us']]);
         $sd = $this->sd($me);
         (new SdImporter($sd))->run(fn () => null);      // the day's download: nothing wanted yet
         [$cg] = $this->combined($me, $src, [['id' => $sd->id, 'groups' => [], 'prefix' => '', 'by_id' => true]]);
