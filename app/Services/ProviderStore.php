@@ -540,6 +540,12 @@ class ProviderStore
         $this->db->exec('PRAGMA user_version = ' . self::SCHEMA_VERSION);
     }
 
+    /** The store's connection, for features that keep their own tables in it (Schedules Direct). */
+    public function pdo(): PDO
+    {
+        return $this->db;
+    }
+
     public function begin(): void
     {
         $this->db->beginTransaction();

@@ -152,6 +152,9 @@
                 <option value="m3u">M3U</option>
                 <option value="xmltv">M3U Guide XML</option>
                 <option value="manual">Manual</option>
+                @if (\App\Support\SdAccess::allows(auth()->id()))
+                    <option value="schedulesdirect">Schedules Direct</option>
+                @endif
             </select>
         </div>
         <div class="gx-field" data-when="url"><label id="f-url-label">URL</label><input id="f-url" maxlength="1024" placeholder="https://…"></div>
@@ -304,9 +307,12 @@ window.GXP = (function () {
             const t = $('f-type').value;
             document.querySelectorAll('[data-when]').forEach(el => {
                 const w = el.dataset.when;
-                el.style.display = ((w === 'url' && t !== 'manual') || (w === 'xtream' && t === 'xtream') || (w === 'm3u' && t === 'm3u')) ? '' : 'none';
+                const sd = t === 'schedulesdirect';
+                el.style.display = ((w === 'url' && t !== 'manual' && !sd) || (w === 'xtream' && (t === 'xtream' || sd)) || (w === 'm3u' && t === 'm3u')) ? '' : 'none';
             });
             $('f-url-label').textContent = t === 'xtream' ? 'Server URL' : 'URL';
+            // Schedules Direct: account login; the password is stored only as the hash its API takes.
+            $('f-password').placeholder = t === 'schedulesdirect' && $('f-id').value ? 'leave blank to keep' : $('f-password').placeholder;
         }
 
         function fill(d) {
@@ -555,6 +561,7 @@ window.GXP = (function () {
         async function openBrowse(id, name, type) {
             if (window.GXPLE) window.GXPLE.close();   // close the playlist editor if open
             if ((type || '') === 'xmltv') { return openGuide(id, name); }  // guide providers show the EPG, not channels/groups
+            if ((type || '') === 'schedulesdirect') { window.location.href = '/providers/' + id + '/matches'; return; }
             const gp = $('gx-guide-pane'); if (gp) gp.hidden = true;
             browseProvider = id;
             $('gx-browse-name').textContent = name || '';

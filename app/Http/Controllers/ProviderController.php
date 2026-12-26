@@ -9,6 +9,9 @@ use App\Models\FeedLog;
 use App\Services\M3uProviderMigrator;
 use App\Services\ProviderStore;
 use App\Services\ProviderValidator;
+use App\Services\SchedulesDirect\Client as SdClient;
+use App\Services\SchedulesDirect\SdException;
+use App\Support\SdAccess;
 use App\Services\XtreamCredentialMigrator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -41,6 +44,9 @@ class ProviderController extends Controller
             return response()->json(['message' => $v->errors()->first(), 'errors' => $v->errors()], 422);
         }
         $data = $v->validated();
+        if ($data['type'] === 'schedulesdirect') {
+            return $this->storeSchedulesDirect($data);
+        }
 
         // Confirm the source actually matches the declared type (skips 'manual').
         if ($data['type'] !== 'manual') {
@@ -82,7 +88,9 @@ class ProviderController extends Controller
             'url'          => $provider->url,
             'epg_url'      => $provider->epg_url,
             'username'     => $provider->username,
-            'password'     => $provider->password, // decrypted by the cast, for the owner's form
+            // Decrypted by the cast, for the owner's form. A Schedules Direct provider stores only a
+            // password hash, which is never sent back.
+            'password'     => $provider->type === 'schedulesdirect' ? '' : $provider->password,
             'myshift'      => $provider->myshift,
             'refresh_hour' => $provider->refresh_hour,
             'refresh_minute' => $provider->refresh_minute,
@@ -100,6 +108,9 @@ class ProviderController extends Controller
             return response()->json(['message' => $v->errors()->first(), 'errors' => $v->errors()], 422);
         }
         $data = $v->validated();
+        if ($provider->type === 'schedulesdirect' || $data['type'] === 'schedulesdirect') {
+            return $this->updateSchedulesDirect($provider, $data);
+        }
 
         // Leaving the password blank on edit keeps the existing one.
         if (($data['password'] ?? '') === '' || ! array_key_exists('password', $data)) {
@@ -282,6 +293,9 @@ class ProviderController extends Controller
     public function toggle(Provider $provider)
     {
         $this->authorizeOwner($provider);
+        if (! $provider->enabled) {
+            $this->assertSdUsable($provider);
+        }
         $provider->forceFill([
             'enabled'       => ! $provider->enabled,
             'last_touch_at' => now(),
@@ -307,6 +321,7 @@ class ProviderController extends Controller
     public function refresh(Provider $provider)
     {
         $this->authorizeOwner($provider);
+        $this->assertSdUsable($provider);
 
         $provider->forceFill(['last_touch_at' => now()])->save();
         $job = FeedQueue::enqueue($provider);
@@ -511,19 +526,97 @@ class ProviderController extends Controller
     {
         $manual = $request->input('type') === 'manual';
         $xtream = $request->input('type') === 'xtream';
+        $sd = $request->input('type') === 'schedulesdirect';
 
         return \Illuminate\Support\Facades\Validator::make($request->all(), [
             'name'         => ['required', 'string', 'max:128'],
             'type'         => ['required', Rule::in(Provider::TYPES)],
-            'url'          => [$manual ? 'nullable' : 'required', 'nullable', 'string', 'max:1024', 'url'],
+            'url'          => [$manual || $sd ? 'nullable' : 'required', 'nullable', 'string', 'max:1024', 'url'],
             'epg_url'      => ['nullable', 'string', 'max:1024', 'url'],
-            'username'     => [$xtream ? 'required' : 'nullable', 'nullable', 'string', 'max:255'],
+            'username'     => [$xtream || $sd ? 'required' : 'nullable', 'nullable', 'string', 'max:255'],
             'password'     => [$xtream ? 'required' : 'nullable', 'nullable', 'string', 'max:255'],
             'myshift'      => ['nullable', 'integer', 'between:-23,23'],
             'refresh_hour' => ['nullable', 'integer', 'between:0,23'],
             'enabled'      => ['nullable', 'boolean'],
             'enhance_guide' => ['nullable', 'boolean'],
         ]);
+    }
+
+    /**
+     * Schedules Direct: only the one user chosen in Admin → Configuration, one account each. The
+     * password is kept only as the SHA-1 hash the Schedules Direct API takes (still encrypted at rest),
+     * and the login is tried exactly once: Schedules Direct locks accounts after repeated failures.
+     */
+    private function storeSchedulesDirect(array $data)
+    {
+        abort_unless(SdAccess::allows(Auth::id()), 403, 'Schedules Direct is not enabled for this account.');
+        if (Provider::where('user_id', Auth::id())->where('type', 'schedulesdirect')->exists()) {
+            return response()->json(['message' => 'You already have a Schedules Direct provider.'], 422);
+        }
+        if (($data['password'] ?? '') === '') {
+            return response()->json(['message' => 'Enter your Schedules Direct password.'], 422);
+        }
+        $hash = sha1((string) $data['password']);
+        if ($err = $this->sdLoginError((string) $data['username'], $hash)) {
+            return response()->json(['message' => $err], 422);
+        }
+        $provider = Provider::create([
+            'user_id' => Auth::id(), 'name' => $data['name'], 'type' => 'schedulesdirect', 'url' => null,
+            'username' => $data['username'], 'password' => $hash, 'enabled' => $data['enabled'] ?? true,
+            'enhance_guide' => false, 'refresh_hour' => $data['refresh_hour'] ?? null,
+            'last_status' => 'ok', 'last_refresh_at' => now(), 'last_touch_at' => now(),
+        ]);
+        $job = FeedQueue::enqueue($provider);
+
+        return response()->json(['id' => $provider->id, 'msgid' => $job->msgid, 'message' => 'Provider added.'], 201);
+    }
+
+    private function updateSchedulesDirect(Provider $provider, array $data)
+    {
+        abort_unless($provider->type === 'schedulesdirect' && ($data['type'] ?? '') === 'schedulesdirect', 422, 'Provider type can’t be changed.');
+        abort_unless(SdAccess::allows(Auth::id()), 403, 'Schedules Direct is not enabled for this account.');
+        $hash = ($data['password'] ?? '') !== '' ? sha1((string) $data['password']) : (string) $provider->password;
+        $credsChanged = $data['username'] !== $provider->username || $hash !== (string) $provider->password;
+        if ($hash === '') {
+            return response()->json(['message' => 'Enter your Schedules Direct password.'], 422);
+        }
+        if ($credsChanged && ($err = $this->sdLoginError((string) $data['username'], $hash))) {
+            return response()->json(['message' => $err], 422);
+        }
+        $refresh = $data['refresh_hour'] ?? null;
+        $provider->update([
+            'name' => $data['name'], 'username' => $data['username'], 'password' => $hash,
+            'enabled' => $data['enabled'] ?? $provider->enabled, 'refresh_hour' => $refresh ?: random_int(1, 3),
+            'last_touch_at' => now(),
+        ]);
+        if ($credsChanged) {
+            $job = FeedQueue::enqueue($provider);
+
+            return response()->json(['message' => 'Login OK — refreshing.', 'msgid' => $job->msgid]);
+        }
+
+        return response()->json(['message' => 'Provider updated.']);
+    }
+
+    /** A Schedules Direct provider may only run for the chosen user, and only with a stored password. */
+    private function assertSdUsable(Provider $provider): void
+    {
+        if ($provider->type !== 'schedulesdirect') {
+            return;
+        }
+        abort_unless(SdAccess::allows($provider->user_id), 403, 'Schedules Direct is not enabled for this account.');
+        abort_if((string) $provider->password === '', 422, 'Re-enter your Schedules Direct password (Edit) first.');
+    }
+
+    private function sdLoginError(string $username, string $hash): ?string
+    {
+        try {
+            (new SdClient($username, $hash))->login();
+
+            return null;
+        } catch (SdException $e) {
+            return $e->getMessage();
+        }
     }
 
     private function authorizeOwner(Provider $provider): void

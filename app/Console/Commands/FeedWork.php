@@ -13,6 +13,9 @@ use App\Services\ProviderValidator;
 use App\Services\XtreamImporter;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use App\Services\SchedulesDirect\Importer as SdImporter;
+use App\Services\SchedulesDirect\SdAuthException;
+use App\Support\SdAccess;
 use Throwable;
 
 class FeedWork extends Command
@@ -143,6 +146,11 @@ class FeedWork extends Command
 
                 case 'xmltv':
                     $this->ingestXmltv($job, $provider);
+
+                    return;
+
+                case 'schedulesdirect':
+                    $this->ingestSchedulesDirect($job, $provider);
 
                     return;
 
@@ -282,6 +290,37 @@ class FeedWork extends Command
 
         if (isset($g['skipped'])) {
             $this->failJob($job, $provider, 'Guide not ingested: '.$g['skipped']);
+
+            return;
+        }
+
+        $provider->forceFill(['last_status' => 'ok', 'last_refresh_at' => now()])->save();
+        $job->markDone();
+        $job->log('info', "Done. {$g['guide_channels']} guide channels, {$g['programmes']} programmes.");
+    }
+
+    /**
+     * Schedules Direct, for the one user allowed to use it. A refused login disables the provider
+     * before failing the job, so it is never retried: Schedules Direct locks accounts after repeated
+     * failed logins.
+     */
+    private function ingestSchedulesDirect(FeedQueue $job, Provider $provider): void
+    {
+        if (! SdAccess::allows($provider->user_id) || (string) $provider->password === '') {
+            $provider->forceFill(['enabled' => false, 'last_status' => 'disabled'])->save();
+            $this->failJob($job, $provider, 'Schedules Direct is not enabled for this account (Admin → Configuration).');
+
+            return;
+        }
+        try {
+            $g = (new SdImporter($provider))->run(fn (string $m) => $job->log('info', $m));
+        } catch (SdAuthException $e) {
+            $provider->forceFill(['enabled' => false, 'last_status' => 'failed'])->save();
+            $this->failJob($job, $provider, $e->getMessage().' — provider disabled so the login is not retried; fix the password and re-enable it.');
+
+            return;
+        } catch (Throwable $e) {
+            $this->failJob($job, $provider, 'Schedules Direct import failed: '.$e->getMessage());
 
             return;
         }
