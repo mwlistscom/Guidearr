@@ -37,6 +37,17 @@ class ProviderValidator
     /** Pure check: does the sniffed head match the declared type? Testable without network. */
     public static function contentMatchesType(string $head, string $type): bool
     {
+        // A gzipped guide (common for large XMLTV files) is judged by its first inflated bytes.
+        // The sniff is SNIFF_BYTES at most, so even a hostile ratio stays a few MB; an incomplete
+        // stream is expected (only the head was fetched) and still yields its leading text.
+        if ($type === 'xmltv' && str_starts_with($head, "\x1f\x8b")) {
+            $ctx = @inflate_init(ZLIB_ENCODING_GZIP);
+            $out = $ctx ? @inflate_add($ctx, $head, ZLIB_SYNC_FLUSH) : false;
+            if (! is_string($out) || $out === '') {
+                return false;
+            }
+            $head = substr($out, 0, 65536);
+        }
         $trimmed = ltrim($head);
 
         return match ($type) {

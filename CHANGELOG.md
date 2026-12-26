@@ -2,10 +2,43 @@
 
 All notable changes to **Guidearr** since v1.18. Newest first.
 
-> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44, v1.23.45, v1.23.46, v1.23.47 and v1.23.48.
+> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44, v1.23.45, v1.23.46, v1.23.47, v1.23.48 and v1.23.49.
 > Intermediate entries (1.21.0–1.22.2, 1.22.4) were development iterations rolled into the next tagged release.
 
 ---
+
+## v1.23.49 — Combined guides · 2026-12-26
+
+**Added**
+- **Combined guide provider type.** One playlist guide built from several sources in the order you choose:
+  Guide XML providers (Samsung TV Plus, Pluto, Roku, xmltvfr and so on) and, for the user allowed to use it,
+  Schedules Direct. Each channel takes its listings from the first source that matches it, and everything else
+  keeps its own provider's guide. You need at least one provider before you can add one.
+- **Combined guide editor:**
+  - Order the sources, and limit any of them to some groups or to channel names starting with a prefix (for
+    example `FR`).
+  - Choose whether a source matches by tvg-id as well as by name, and exclude groups altogether.
+  - See where every channel's listings come from. Pin a source channel or Schedules Direct station, keep a
+    channel on its own guide, or put it back to automatic; manual choices are never overwritten.
+  - Every change rebuilds from data already downloaded.
+- **Clickable summary blocks** on the Combined guide editor and the Schedules Direct matches page: click
+  "need review", "not matched", a source and so on to filter the list.
+
+**Changed**
+- A Combined guide is rebuilt whenever one of its sources, or a provider its channels fall back on, finishes
+  refreshing.
+- A Schedules Direct provider used in a Combined guide also fetches the stations chosen there. Still at most
+  once a day; a station chosen since the day's download is fetched once, then joins the daily cycle. A
+  station Schedules Direct has no schedule for is not requested again.
+
+**Fixed**
+- **Gzipped Guide XML URLs** (`.xml.gz`, common for large guides such as xmltvfr.fr) were rejected when adding
+  the provider ("did not look like an XMLTV guide"), although the importer handles them. The check now inflates
+  the first few kilobytes.
+
+**Security**
+- A Combined guide holding Schedules Direct listings is served only while its owner is the chosen Schedules
+  Direct user. Choosing someone else queues a rebuild without them, and nothing is served until it runs.
 
 ## v1.23.48 — Schedules Direct: fresher fallback listings, matches page fixes · 2026-12-26
 

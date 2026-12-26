@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Playlist;
 use App\Models\Provider;
+use App\Services\CombinedGuide\Builder as CombinedBuilder;
 use App\Services\PlaylistChannels;
 use App\Services\PlaylistStore;
 use App\Services\ProviderStore;
@@ -118,6 +119,16 @@ class PlaylistServeController extends Controller
         if ($guide && $guide->type === 'schedulesdirect'
             && (! SdAccess::allows($guide->user_id) || $guide->user_id !== $playlist->user_id)) {
             return $this->xml('<?xml version="1.0" encoding="utf-8"?><tv></tv>');
+        }
+        // A Combined guide that holds Schedules Direct listings, likewise. Choosing another
+        // Schedules Direct user queues a rebuild without them; until it runs, nothing is served.
+        if ($guide && $guide->type === 'combined') {
+            $db = (new ProviderStore($gid))->pdo();
+            CombinedBuilder::ensureTables($db);
+            if (CombinedBuilder::meta($db, 'has_sd') === '1'
+                && (! SdAccess::allows($guide->user_id) || $guide->user_id !== $playlist->user_id)) {
+                return $this->xml('<?xml version="1.0" encoding="utf-8"?><tv></tv>');
+            }
         }
 
         $this->touch($playlist);

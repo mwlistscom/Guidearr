@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\OAuthController;
 use App\Http\Controllers\Auth\VerifyEmailCodeController;
 use App\Http\Controllers\BrandingController;
+use App\Http\Controllers\CombinedGuideController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\PlaylistController;
 use App\Http\Controllers\PlaylistServeController;
@@ -116,6 +117,12 @@ Route::middleware(['auth', 'verified', 'activity.touch'])->group(function () {
     Route::patch('providers/{provider}/cell', [ProviderController::class, 'updateCell'])->name('providers.cell');
     Route::post('providers/{provider}/refresh', [ProviderController::class, 'refresh'])->name('providers.refresh');
     Route::get('providers/{provider}/logs', [ProviderController::class, 'logs'])->name('providers.logs');
+    Route::get('providers/{provider}/combined', [CombinedGuideController::class, 'page'])->name('providers.combined');
+    Route::get('providers/{provider}/combined/data', [CombinedGuideController::class, 'data'])->name('providers.combined.data');
+    Route::post('providers/{provider}/combined', [CombinedGuideController::class, 'set'])->name('providers.combined.set');
+    Route::post('providers/{provider}/combined/sources', [CombinedGuideController::class, 'sources'])->name('providers.combined.sources');
+    Route::post('providers/{provider}/combined/settings', [CombinedGuideController::class, 'settings'])->name('providers.combined.settings');
+    Route::post('providers/{provider}/combined/recheck', [CombinedGuideController::class, 'recheck'])->name('providers.combined.recheck');
     Route::get('providers/{provider}/matches', [SdMatchController::class, 'page'])->name('providers.sd.matches');
     Route::get('providers/{provider}/matches/data', [SdMatchController::class, 'data'])->name('providers.sd.matches.data');
     Route::post('providers/{provider}/matches', [SdMatchController::class, 'set'])->name('providers.sd.matches.set');

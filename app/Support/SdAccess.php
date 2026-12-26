@@ -2,7 +2,10 @@
 
 namespace App\Support;
 
+use App\Models\FeedQueue;
 use App\Models\Provider;
+use App\Services\CombinedGuide\Builder;
+use App\Services\ProviderStore;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -48,6 +51,17 @@ class SdAccess
             }
         }
         if ($before !== $userId) {
+            // Combined guides holding Schedules Direct listings for anyone no longer allowed are
+            // rebuilt without them (and serve nothing until then; see PlaylistServeController::epg).
+            foreach (Provider::where('type', 'combined')->where('enabled', true)->where('user_id', '!=', $userId ?? 0)->get() as $cg) {
+                if (ProviderStore::exists($cg->id)) {
+                    $db = (new ProviderStore($cg->id))->pdo();
+                    Builder::ensureTables($db);
+                    if (Builder::meta($db, 'has_sd') === '1') {
+                        FeedQueue::enqueue($cg);
+                    }
+                }
+            }
             Log::info('Schedules Direct user changed', ['from' => $before, 'to' => $userId, 'by_admin' => $byAdminId, 'providers_disabled' => $disabled]);
         }
 
