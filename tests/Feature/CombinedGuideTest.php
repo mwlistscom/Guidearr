@@ -118,6 +118,7 @@ class CombinedGuideTest extends TestCase
         Builder::ensureTables($db);
         Builder::setMeta($db, 'sources', json_encode($sources));
         Builder::setMeta($db, 'exclude_groups', $exclude);
+        Builder::setMeta($db, 'base_provider_id', (string) $src->id);
         $pl = Playlist::create(['user_id' => $u->id, 'name' => 'PL', 'cipher' => 'cgKey123456', 'channel_start' => 100, 'enabled' => true, 'guide_provider_id' => $cg->id]);
         $pl->providers()->sync([$src->id]);
         (new PlaylistStore($pl->id))->seedFromProvider($src->id, new ProviderStore($src->id));
@@ -158,6 +159,37 @@ class CombinedGuideTest extends TestCase
         $this->source($me, [['US: CNN', 'NEWS', 'CNN.us']]);
         $this->actingAs($me)->postJson('/providers', ['name' => 'Mine', 'type' => 'combined'])->assertCreated();
         $this->assertSame('combined', Provider::where('name', 'Mine')->value('type'));
+    }
+
+    public function test_it_is_built_for_one_provider_whose_groups_and_channels_it_covers(): void
+    {
+        $me = $this->user();
+        $other = $this->user();
+        $this->xmltv($me, 'Samsung', ['CNN.us' => 'CNN']);
+        $this->actingAs($me)->postJson('/providers', ['name' => 'G', 'type' => 'combined'])
+            ->assertStatus(422);   // a Guide XML provider supplies no channels to build for
+        $grey = $this->source($me, [['US: CNN', 'NEWS', 'CNN.us'], ['US: HBO', 'MOVIES', 'HBO.us']]);
+        $samsung = Provider::where('name', 'Samsung')->sole();
+        $this->actingAs($me)->postJson('/providers', ['name' => 'G', 'type' => 'combined'])->assertCreated();
+        $cg = Provider::where('type', 'combined')->sole();
+        $db = (new ProviderStore($cg->id))->pdo();
+        $this->assertSame((string) $grey->id, Builder::meta($db, 'base_provider_id'), 'built for the channel provider');
+
+        // A playlist with only CNN: the guide still covers the whole provider, HBO included.
+        $pl = Playlist::create(['user_id' => $me->id, 'name' => 'PL', 'cipher' => 'cgKey123456', 'channel_start' => 100, 'enabled' => true, 'guide_provider_id' => $cg->id]);
+        $pl->providers()->sync([$grey->id]);
+        Builder::setMeta($db, 'sources', json_encode([['id' => $samsung->id, 'groups' => [], 'prefix' => '', 'by_id' => true]]));
+        (new Builder($cg))->run(fn () => null);
+        $this->assertSame(['CNN.us' => 'Samsung CNN.us', 'HBO.us' => 'own HBO.us'], $this->titles($cg));
+
+        $this->actingAs($me)->getJson("/providers/{$cg->id}/combined/data")->assertOk()
+            ->assertJsonPath('groups', [['name' => 'NEWS', 'count' => 1], ['name' => 'MOVIES', 'count' => 1]])
+            ->assertJsonPath('base_provider_id', $grey->id);
+
+        $theirs = $this->source($other, [['US: X', 'X', 'X.us']]);
+        $this->actingAs($me)->postJson("/providers/{$cg->id}/combined/base", ['provider_id' => $samsung->id])->assertStatus(422);
+        $this->actingAs($me)->postJson("/providers/{$cg->id}/combined/base", ['provider_id' => $theirs->id])->assertStatus(422);
+        $this->actingAs($me)->postJson("/providers/{$cg->id}/combined/base", ['provider_id' => $grey->id])->assertOk();
     }
 
     // ---------------------------------------------------------------- matching and building

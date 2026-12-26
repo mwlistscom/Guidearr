@@ -28,6 +28,10 @@
     <h1>Combined guide — {{ $provider->name }}</h1>
     <p class="muted">One guide for the playlists that use this provider as their guide. Each channel takes its listings from the first source below that matches it; anything no source matches keeps its own provider's guide. A choice you make on a channel is kept as <span class="t-manual">manual</span> and never overwritten. Every change rebuilds the guide from data already downloaded. <a href="{{ route('providers.index') }}" style="color:#f47521">Back to providers</a></p>
 
+    <div class="bar"><strong>Built for provider</strong>
+        <select id="cge-base"></select>
+        <span class="muted small">Its channels are matched and its groups are listed below. Channels of playlists using this guide from other providers are included too.</span></div>
+
     <h2>Sources, in order</h2>
     <p class="muted small">Guide XML providers (Samsung TV Plus, Pluto, xmltvfr…) match by tvg-id, then by channel name. Optional rules limit a source to some groups or to channel names starting with a prefix (for example <code>FR</code>). Add the source as a Guide XML provider first.</p>
     <table><thead><tr><th>#</th><th>Source</th><th>Only these groups (none ticked = all)</th><th>Only names starting with</th><th>Match by tvg-id</th><th></th></tr></thead>
@@ -97,6 +101,9 @@
             `<datalist id="cge-list-${esc(src)}">` + Object.entries(opts).map(([ref, label]) => {
                 byLabel[src + '|' + label] = ref; return `<option value="${esc(label)}">`; }).join('') + '</datalist>').join('');
         groups = data.groups || [];
+        const bases = data.bases || [];
+        $('cge-base').innerHTML = (data.base_provider_id ? '' : '<option value="">Choose a provider…</option>')
+            + bases.map(b => `<option value="${b.id}" ${b.id === data.base_provider_id ? 'selected' : ''}>${esc(b.name)} (${esc(b.type)})</option>`).join('');
         excluded = (data.exclude_groups || '').split(/\n/).map(x => x.trim()).filter(Boolean);
         $('cge-exclude').innerHTML = groupList(excluded);
         $('cge-exclude-sum').textContent = groupSummary(excluded, 'none');
@@ -153,6 +160,11 @@
     });
     $('cge-save-exclude').addEventListener('click', async () => {
         const { ok, data } = await J(base + '/settings', 'POST', { exclude_groups: ticked($('cge-exclude')).join('\n') }); say(ok, data, 'Saved.');
+    });
+    $('cge-base').addEventListener('change', async () => {
+        if (!$('cge-base').value) return;
+        const { ok, data } = await J(base + '/base', 'POST', { provider_id: +$('cge-base').value });
+        say(ok, data, 'Saved.'); if (ok) load();
     });
     $('cge-recheck').addEventListener('click', async () => { const { ok, data } = await J(base + '/recheck', 'POST'); say(ok, data, 'Queued.'); });
 

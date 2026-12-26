@@ -121,6 +121,7 @@ Route::middleware(['auth', 'verified', 'activity.touch'])->group(function () {
     Route::get('providers/{provider}/combined/data', [CombinedGuideController::class, 'data'])->name('providers.combined.data');
     Route::post('providers/{provider}/combined', [CombinedGuideController::class, 'set'])->name('providers.combined.set');
     Route::post('providers/{provider}/combined/sources', [CombinedGuideController::class, 'sources'])->name('providers.combined.sources');
+    Route::post('providers/{provider}/combined/base', [CombinedGuideController::class, 'base'])->name('providers.combined.base');
     Route::post('providers/{provider}/combined/settings', [CombinedGuideController::class, 'settings'])->name('providers.combined.settings');
     Route::post('providers/{provider}/combined/recheck', [CombinedGuideController::class, 'recheck'])->name('providers.combined.recheck');
     Route::get('providers/{provider}/matches', [SdMatchController::class, 'page'])->name('providers.sd.matches');
