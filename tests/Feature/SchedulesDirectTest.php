@@ -404,14 +404,14 @@ class SchedulesDirectTest extends TestCase
         Playlist::create(['user_id' => $me->id, 'name' => 'PL2', 'cipher' => 'sdKey111111', 'channel_start' => 100, 'enabled' => true, 'guide_provider_id' => $sd->id]);
         FeedQueue::enqueue($src);
         $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
-        $this->assertFalse(\App\Models\FeedLog::where('provider_id', $sd->id)->exists(), 'no playlist uses both');
+        $this->assertFalse(FeedLog::where('provider_id', $sd->id)->exists(), 'no playlist uses both');
 
         $pl->forceFill(['guide_provider_id' => $sd->id])->save();
         SdAccess::select(null);
-        $sd->forceFill(['enabled' => true])->save();   // even if somehow re-enabled
+        $sd->fresh()->forceFill(['enabled' => true])->save();   // even if somehow re-enabled
         FeedQueue::enqueue($src);
         $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
-        $this->assertFalse(\App\Models\FeedLog::where('provider_id', $sd->id)->exists(), 'not while Schedules Direct is off for this user');
+        $this->assertFalse(FeedLog::where('provider_id', $sd->id)->exists(), 'not while Schedules Direct is off for this user');
         $this->assertSame([], $this->calls);
     }
 
