@@ -13,6 +13,7 @@ use App\Services\SchedulesDirect\Importer;
 use App\Services\SchedulesDirect\Matcher;
 use App\Services\SchedulesDirect\SdAuthException;
 use App\Support\SdAccess;
+use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
@@ -78,7 +79,7 @@ class SchedulesDirectTest extends TestCase
     private function sdProvider(User $u): Provider
     {
         return Provider::create(['user_id' => $u->id, 'name' => 'SD', 'type' => 'schedulesdirect', 'username' => 'me',
-            'password' => sha1('secret'), 'enabled' => true, 'refresh_hour' => 2]);
+            'password' => sha1('secret'), 'enabled' => true, 'refresh_hour' => 2, 'refresh_minute' => 0]);
     }
 
     /** A source provider with two channels (one has its own guide), and a playlist using $guide. */
@@ -263,8 +264,96 @@ class SchedulesDirectTest extends TestCase
 
         $this->md5 = 'md5-b';
         $this->calls = [];
+        $this->travelTo($this->afterNextSlot());
         (new Importer($p))->run(fn () => null);
         $this->assertContains('/schedules', $this->calls, 'a changed md5 is fetched');
+    }
+
+    /** One minute past the provider's next 02:00 refresh time. */
+    private function afterNextSlot(int $minutes = 1): CarbonInterface
+    {
+        $slot = now()->setTime(2, 0, 0);
+        if ($slot->lessThanOrEqualTo(now())) {
+            $slot = $slot->addDay();
+        }
+
+        return $slot->addMinutes($minutes);
+    }
+
+    public function test_schedules_direct_is_contacted_at_most_once_per_guide_day(): void
+    {
+        $this->freezeSecond();
+        $me = $this->user();
+        SdAccess::select($me->id);
+        $p = $this->sdProvider($me);
+        $this->playlist($me, $p);
+        (new Importer($p))->run(fn () => null);
+        $this->assertContains('/token', $this->calls);
+
+        // Refresh after refresh the same day: not one request, but the guide is still rebuilt.
+        $this->calls = [];
+        for ($i = 0; $i < 5; $i++) {
+            $r = (new Importer($p))->run(fn () => null);
+            $this->actingAs($me)->postJson("/providers/{$p->id}/matches/recheck")->assertOk();
+            $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
+        }
+        $this->assertSame([], $this->calls, 'no Schedules Direct request until the next guide day');
+        $this->assertFalse($r['downloaded']);
+        $this->assertSame('CNN Newsroom', array_column($this->guide($p), null, 'tvg_id')['CNN.us']['title']);
+
+        $this->travelTo($this->afterNextSlot(-2));   // just before the next refresh time
+        $this->freezeSecond();
+        (new Importer($p))->run(fn () => null);
+        $this->assertSame([], $this->calls);
+
+        $this->travelTo($this->afterNextSlot());      // just after it
+        $this->freezeSecond();
+        $this->assertTrue((new Importer($p))->run(fn () => null)['downloaded']);
+        $this->assertContains('/schedules/md5', $this->calls);
+    }
+
+    public function test_a_re_check_applies_a_manual_choice_without_contacting_schedules_direct(): void
+    {
+        $this->freezeSecond();
+        $me = $this->user();
+        SdAccess::select($me->id);
+        $p = $this->sdProvider($me);
+        $this->playlist($me, $p);
+        (new Importer($p))->run(fn () => null);
+        $this->calls = [];
+
+        $this->actingAs($me)->postJson("/providers/{$p->id}/matches", ['tvg_id' => 'CNN.us', 'mode' => 'none'])->assertOk();
+        (new Importer($p))->run(fn () => null);
+
+        $this->assertSame([], $this->calls);
+        $this->assertSame('Provider CNN', array_column($this->guide($p), null, 'tvg_id')['CNN.us']['title']);
+    }
+
+    public function test_a_different_account_downloads_at_once(): void
+    {
+        $this->freezeSecond();
+        $me = $this->user();
+        SdAccess::select($me->id);
+        $p = $this->sdProvider($me);
+        $this->playlist($me, $p);
+        (new Importer($p))->run(fn () => null);
+        $p->forceFill(['username' => 'someone-else'])->save();
+        $this->calls = [];
+
+        $this->assertTrue((new Importer($p->fresh()))->run(fn () => null)['downloaded']);
+        $this->assertContains('/token', $this->calls);
+    }
+
+    public function test_login_tests_from_the_form_are_rate_limited(): void
+    {
+        $me = $this->user();
+        SdAccess::select($me->id);
+        $this->refuseLogin = true;
+        $form = ['name' => 'SD', 'type' => 'schedulesdirect', 'username' => 'me', 'password' => 'wrong'];
+        for ($i = 0; $i < 8; $i++) {
+            $this->actingAs($me)->postJson('/providers', $form)->assertStatus(422);
+        }
+        $this->assertCount(5, $this->calls, 'five login tests an hour, then refused without contacting Schedules Direct');
     }
 
     public function test_a_manual_choice_survives_a_re_check_and_excluded_groups_are_never_matched(): void

@@ -2,10 +2,30 @@
 
 All notable changes to **Guidearr** since v1.18. Newest first.
 
-> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44, v1.23.45 and v1.23.46.
+> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44, v1.23.45, v1.23.46 and v1.23.47.
 > Intermediate entries (1.21.0–1.22.2, 1.22.4) were development iterations rolled into the next tagged release.
 
 ---
+
+## v1.23.47 — Schedules Direct: one download a day · 2026-12-26
+
+**Added**
+- Nothing.
+
+**Changed**
+- **Schedules Direct is contacted at most once per guide day per account**, at the provider's daily refresh
+  time. A manual Refresh, Re-check matches or re-enable in between makes no Schedules Direct request: it
+  re-matches the playlist and rebuilds the guide from the data already downloaded, and the log says when the
+  next download is allowed. The first refresh of a new provider, and a change of account, still download at
+  once. A failed download doesn't use up the day; its retries stay limited by the queue's backoff and error
+  budget.
+
+**Fixed**
+- Repeated clicks on Refresh or Re-check could each send a full round of Schedules Direct requests.
+
+**Security**
+- Login tests from the provider form are limited to five per user per hour, so a wrong password can't be
+  retried into a Schedules Direct account lockout.
 
 ## v1.23.46 — Schedules Direct guides (one user, admin-chosen) · 2026-12-26
 

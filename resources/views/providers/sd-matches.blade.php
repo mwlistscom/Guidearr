@@ -17,7 +17,7 @@
 </style>
 <div class="sdm">
     <h1>Schedules Direct matches — {{ $provider->name }}</h1>
-    <p class="muted">Channels of the playlists that use this provider as their guide. Matched channels get Schedules Direct listings; the rest keep their own provider's guide. Automatic matches are recalculated on every refresh and re-check. A choice you make here is kept as <span class="t-manual">manual</span> and never overwritten. <a href="{{ route('providers.index') }}" style="color:#f47521">Back to providers</a></p>
+    <p class="muted">Channels of the playlists that use this provider as their guide. Matched channels get Schedules Direct listings; the rest keep their own provider's guide. Automatic matches are recalculated on every refresh and re-check. New listings are downloaded from Schedules Direct once a day, at the provider's refresh time; a re-check in between uses the data already downloaded. A choice you make here is kept as <span class="t-manual">manual</span> and never overwritten. <a href="{{ route('providers.index') }}" style="color:#f47521">Back to providers</a></p>
 
     <div class="bar" id="sdm-stats"></div>
     <div class="bar">
