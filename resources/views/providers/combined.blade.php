@@ -19,14 +19,22 @@
     .cge .stat[data-show]:hover { border-color:rgba(255,255,255,.25); }
     .cge .stat.on { border-color:#f47521; }
     .cge .small { font-size:.72rem; }
+    .cge details.gpick summary { cursor:pointer; color:#cbd; }
+    .cge .glist { max-height:16rem; overflow:auto; margin-top:.3rem; padding:.3rem .4rem; background:#111214; border:1px solid rgba(255,255,255,.10); border-radius:.4rem; min-width:16rem; }
+    .cge .glist label { display:flex; gap:.4rem; align-items:center; padding:.1rem 0; white-space:nowrap; }
+    .cge .glist .gone { color:#fbbf24; }
 </style>
 <div class="cge">
     <h1>Combined guide — {{ $provider->name }}</h1>
     <p class="muted">One guide for the playlists that use this provider as their guide. Each channel takes its listings from the first source below that matches it; anything no source matches keeps its own provider's guide. A choice you make on a channel is kept as <span class="t-manual">manual</span> and never overwritten. Every change rebuilds the guide from data already downloaded. <a href="{{ route('providers.index') }}" style="color:#f47521">Back to providers</a></p>
 
+    <div class="bar"><strong>Built for provider</strong>
+        <select id="cge-base"></select>
+        <span class="muted small">Its channels are matched and its groups are listed below. Channels of playlists using this guide from other providers are included too.</span></div>
+
     <h2>Sources, in order</h2>
     <p class="muted small">Guide XML providers (Samsung TV Plus, Pluto, xmltvfr…) match by tvg-id, then by channel name. Optional rules limit a source to some groups or to channel names starting with a prefix (for example <code>FR</code>). Add the source as a Guide XML provider first.</p>
-    <table><thead><tr><th>#</th><th>Source</th><th>Only these groups (one per line)</th><th>Only names starting with</th><th>Match by tvg-id</th><th></th></tr></thead>
+    <table><thead><tr><th>#</th><th>Source</th><th>Only these groups (none ticked = all)</th><th>Only names starting with</th><th>Match by tvg-id</th><th></th></tr></thead>
         <tbody id="cge-sources"></tbody></table>
     <div class="bar">
         <select id="cge-add"></select><button class="sec" id="cge-add-btn">Add source</button>
@@ -34,8 +42,8 @@
     </div>
 
     <details style="margin:.6rem 0">
-        <summary class="muted" style="cursor:pointer">Groups never matched (they keep their own guide, e.g. local channels)</summary>
-        <div class="bar"><textarea id="cge-exclude" rows="4" style="flex:1" placeholder="One group per line, e.g. US-LOCALS"></textarea>
+        <summary class="muted" style="cursor:pointer">Groups never matched (they keep their own guide, e.g. local channels): <span id="cge-exclude-sum"></span></summary>
+        <div class="bar" style="align-items:flex-start"><div class="glist" id="cge-exclude"></div>
         <button class="sec" id="cge-save-exclude">Save groups</button></div>
     </details>
 
@@ -60,7 +68,18 @@
     const csrf = () => document.querySelector('meta[name=csrf-token]')?.content || '';
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-    let rows = [], sources = [], candidates = [], options = {}, byLabel = {}, showKey = 'all';
+    let rows = [], sources = [], candidates = [], options = {}, byLabel = {}, showKey = 'all', groups = [], excluded = [];
+
+    // A checklist of the playlist's groups. A saved group the playlist no longer has stays listed
+    // (ticked, flagged) so it can be unticked rather than lingering unseen.
+    function groupList(chosen) {
+        const known = new Set(groups.map(g => g.name));
+        const extra = chosen.filter(g => !known.has(g)).map(g => ({ name: g, count: 0, gone: true }));
+        return [...groups, ...extra].map(g => `<label${g.gone ? ' class="gone" title="Not in the playlist any more"' : ''}><input type="checkbox" data-g value="${esc(g.name)}" ${chosen.includes(g.name) ? 'checked' : ''}> ${esc(g.name)} <span class="muted small">${g.gone ? 'not in playlist' : g.count}</span></label>`).join('')
+            || '<span class="muted">The playlist has no groups.</span>';
+    }
+    const ticked = el => [...el.querySelectorAll('input[data-g]:checked')].map(i => i.value);
+    const groupSummary = (list, none) => list.length ? `${list.length} group${list.length > 1 ? 's' : ''}: ${list.slice(0, 3).join(', ')}${list.length > 3 ? '…' : ''}` : none;
 
     async function J(url, method = 'GET', body = null) {
         try {
@@ -81,14 +100,20 @@
         $('cge-lists').innerHTML = Object.entries(options).map(([src, opts]) =>
             `<datalist id="cge-list-${esc(src)}">` + Object.entries(opts).map(([ref, label]) => {
                 byLabel[src + '|' + label] = ref; return `<option value="${esc(label)}">`; }).join('') + '</datalist>').join('');
-        $('cge-exclude').value = data.exclude_groups || '';
+        groups = data.groups || [];
+        const bases = data.bases || [];
+        $('cge-base').innerHTML = (data.base_provider_id ? '' : '<option value="">Choose a provider…</option>')
+            + bases.map(b => `<option value="${b.id}" ${b.id === data.base_provider_id ? 'selected' : ''}>${esc(b.name)} (${esc(b.type)})</option>`).join('');
+        excluded = (data.exclude_groups || '').split(/\n/).map(x => x.trim()).filter(Boolean);
+        $('cge-exclude').innerHTML = groupList(excluded);
+        $('cge-exclude-sum').textContent = groupSummary(excluded, 'none');
         renderSources(); render();
     }
 
     function renderSources() {
         $('cge-sources').innerHTML = sources.map((s, i) => `<tr data-i="${i}">
             <td>${i + 1}</td><td>${esc(s.name)}<div class="small muted">${esc(s.type === 'schedulesdirect' ? 'Schedules Direct' : 'Guide XML')}</div></td>
-            <td><textarea rows="2" data-k="groups" style="width:14rem">${esc((s.groups || []).join('\n'))}</textarea></td>
+            <td><details class="gpick"><summary>${esc(groupSummary(s.groups || [], 'All groups'))}</summary><div class="glist" data-k="groups">${groupList(s.groups || [])}</div></details></td>
             <td><input data-k="prefix" value="${esc(s.prefix || '')}" style="width:6rem"></td>
             <td><input type="checkbox" data-k="by_id" ${s.by_id ? 'checked' : ''} ${s.type === 'schedulesdirect' ? 'disabled' : ''}></td>
             <td><button class="sec" data-mv="-1">↑</button> <button class="sec" data-mv="1">↓</button> <button class="sec" data-rm="1">Remove</button></td></tr>`).join('')
@@ -102,13 +127,21 @@
     function readSources() {
         document.querySelectorAll('#cge-sources tr[data-i]').forEach(tr => {
             const s = sources[+tr.dataset.i];
-            s.groups = tr.querySelector('[data-k=groups]').value.split(/\n/).map(x => x.trim()).filter(Boolean);
+            s.groups = ticked(tr.querySelector('[data-k=groups]'));
             s.prefix = tr.querySelector('[data-k=prefix]').value.trim();
             s.by_id = tr.querySelector('[data-k=by_id]').checked;
         });
     }
 
+    // Ticking a group updates that row's summary at once (saved with "Save sources").
+    $('cge-sources').addEventListener('change', e => {
+        if (!e.target.matches('input[data-g]')) return;
+        const d = e.target.closest('details.gpick');
+        d.querySelector('summary').textContent = groupSummary(ticked(d), 'All groups');
+    });
+    $('cge-exclude').addEventListener('change', () => { $('cge-exclude-sum').textContent = groupSummary(ticked($('cge-exclude')), 'none'); });
     $('cge-sources').addEventListener('click', e => {
+        if (e.target.closest('details.gpick')) return;   // opening a checklist is not a row action
         const tr = e.target.closest('tr[data-i]'); if (!tr) return;
         readSources();
         const i = +tr.dataset.i;
@@ -126,7 +159,12 @@
         say(ok, data, 'Saved.'); if (ok) load();
     });
     $('cge-save-exclude').addEventListener('click', async () => {
-        const { ok, data } = await J(base + '/settings', 'POST', { exclude_groups: $('cge-exclude').value }); say(ok, data, 'Saved.');
+        const { ok, data } = await J(base + '/settings', 'POST', { exclude_groups: ticked($('cge-exclude')).join('\n') }); say(ok, data, 'Saved.');
+    });
+    $('cge-base').addEventListener('change', async () => {
+        if (!$('cge-base').value) return;
+        const { ok, data } = await J(base + '/base', 'POST', { provider_id: +$('cge-base').value });
+        say(ok, data, 'Saved.'); if (ok) load();
     });
     $('cge-recheck').addEventListener('click', async () => { const { ok, data } = await J(base + '/recheck', 'POST'); say(ok, data, 'Queued.'); });
 

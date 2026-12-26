@@ -6,6 +6,7 @@ use App\Models\Playlist;
 use App\Models\Provider;
 use App\Models\FeedQueue;
 use App\Models\FeedLog;
+use App\Services\CombinedGuide\Builder as CombinedBuilder;
 use App\Services\M3uProviderMigrator;
 use App\Services\ProviderStore;
 use App\Services\ProviderValidator;
@@ -564,8 +565,10 @@ class ProviderController extends Controller
      */
     private function storeCombined(array $data)
     {
-        if (! Provider::where('user_id', Auth::id())->where('type', '!=', 'combined')->exists()) {
-            return response()->json(['message' => 'Add a provider first: a Combined guide is built from your other providers.'], 422);
+        // Built for one of the user's channel providers (changeable in its editor); the first by name.
+        $base = Provider::where('user_id', Auth::id())->whereIn('type', CombinedBuilder::BASE_TYPES)->orderBy('name')->first();
+        if (! $base) {
+            return response()->json(['message' => 'Add an M3U, Xtream or manual provider first: a Combined guide is built for one of them.'], 422);
         }
         $provider = Provider::create([
             'user_id' => Auth::id(), 'name' => $data['name'], 'type' => 'combined', 'url' => null,
@@ -573,7 +576,11 @@ class ProviderController extends Controller
             'last_status' => 'ok', 'last_refresh_at' => now(), 'last_touch_at' => now(),
         ]);
 
-        return response()->json(['id' => $provider->id, 'message' => 'Combined guide added. Open it to choose its sources.'], 201);
+        $db = (new ProviderStore($provider->id))->pdo();
+        CombinedBuilder::ensureTables($db);
+        CombinedBuilder::setMeta($db, 'base_provider_id', (string) $base->id);
+
+        return response()->json(['id' => $provider->id, 'message' => "Combined guide added for '{$base->name}'. Open it to choose its sources."], 201);
     }
 
     private function storeSchedulesDirect(array $data)

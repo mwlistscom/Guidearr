@@ -81,7 +81,7 @@ class CombinedGuideController extends Controller
             $map[$r['tvg_id']] = $r;
         }
         $rows = [];
-        foreach (SdImporter::targets($provider)['channels'] as $c) {
+        foreach (Builder::targets($provider)['channels'] as $c) {
             if (isset($rows[$c['tvg_id']])) {
                 $rows[$c['tvg_id']]['copies']++;
 
@@ -102,6 +102,9 @@ class CombinedGuideController extends Controller
             'candidates' => $this->candidates()->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'type' => $p->type])->values(),
             'options' => $options,
             'exclude_groups' => implode("\n", Builder::excludedGroups($db)),
+            'groups' => Builder::baseGroups($provider),
+            'base_provider_id' => Builder::base($provider, $db)?->id,
+            'bases' => Provider::where('user_id', Auth::id())->whereIn('type', Builder::BASE_TYPES)->orderBy('name')->get(['id', 'name', 'type']),
         ]);
     }
 
@@ -176,6 +179,19 @@ class CombinedGuideController extends Controller
         Builder::setMeta($db, 'sources', json_encode(array_values($out)));
 
         return response()->json(['ok' => true, 'message' => 'Sources saved. '.$this->rebuild($provider)]);
+    }
+
+    /** The provider this guide is built for: its channels are matched and its groups are offered. */
+    public function base(Request $request, Provider $provider)
+    {
+        $db = $this->db($provider);
+        $data = $request->validate(['provider_id' => ['required', 'integer']]);
+        $p = Provider::find((int) $data['provider_id']);
+        abort_unless($p && $p->user_id === Auth::id() && in_array($p->type, Builder::BASE_TYPES, true), 422,
+            'Choose one of your M3U, Xtream or manual providers.');
+        Builder::setMeta($db, 'base_provider_id', (string) $p->id);
+
+        return response()->json(['ok' => true, 'message' => "Built for '{$p->name}'. ".$this->rebuild($provider)]);
     }
 
     public function settings(Request $request, Provider $provider)

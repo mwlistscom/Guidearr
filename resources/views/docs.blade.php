@@ -64,10 +64,11 @@
             <li><a href="#groups">4 · Managing groups</a></li>
             <li><a href="#links">5 · Playlist links (M3U / EPG / Stream)</a></li>
             <li><a href="#guide">6 · The TV guide (EPG)</a></li>
-            <li><a href="#twofa">7 · Two-factor authentication</a></li>
-            <li><a href="#password">8 · Changing your password</a></li>
-            <li><a href="#email">9 · Verifying your email</a></li>
-            <li><a href="#delete">10 · Deleting your account</a></li>
+            <li><a href="#combined">7 · Combining guides</a></li>
+            <li><a href="#twofa">8 · Two-factor authentication</a></li>
+            <li><a href="#password">9 · Changing your password</a></li>
+            <li><a href="#email">10 · Verifying your email</a></li>
+            <li><a href="#delete">11 · Deleting your account</a></li>
         </ul>
     </nav>
 
@@ -75,7 +76,7 @@
         <h2>How it fits together</h2>
         <p>Three things work together:</p>
         <ul class="steps">
-            <li><strong>Providers</strong> are your sources — an Xtream account, an M3U URL, or an XMLTV guide feed. {{ config('app.name', 'Guidearr') }} ingests their channels and guide data and keeps a local copy.</li>
+            <li><strong>Providers</strong> are your sources — an Xtream account, an M3U URL, or an XMLTV guide feed (plus <em>Combined guides</em>, which build one guide from several of these). {{ config('app.name', 'Guidearr') }} ingests their channels and guide data and keeps a local copy.</li>
             <li><strong>Playlists</strong> are the lists you build <em>from</em> one or more providers: pick channels, arrange them into groups, rename and reorder, and hand out clean links.</li>
             <li><strong>Links</strong> are the URLs you paste into your IPTV player — one for the channel list (M3U), one for the guide (EPG/XMLTV), and one stream list (for <code>.strm</code> files).</li>
         </ul>
@@ -86,7 +87,7 @@
         <h2><span class="num">1</span> Adding a provider (your source)</h2>
         <ol>
             <li>In the <strong>Provider</strong> panel, click the <strong>+</strong> button.</li>
-            <li>Pick a <strong>type</strong>: <strong>Xtream</strong> (username/password + server URL), <strong>M3U</strong> (a playlist URL, with an optional separate <strong>EPG URL</strong> for its guide), or <strong>XMLTV</strong> (a guide-only feed — no channels).</li>
+            <li>Pick a <strong>type</strong>: <strong>Xtream</strong> (username/password + server URL), <strong>M3U</strong> (a playlist URL, with an optional separate <strong>EPG URL</strong> for its guide), <strong>XMLTV</strong> (a guide-only feed — no channels; plain <code>.xml</code> or gzipped <code>.xml.gz</code> both work), or <strong>Combined guide</strong> (see <a href="#combined">Combining guides</a>).</li>
             <li>Give it a name, fill in the URL (and credentials for Xtream), and save.</li>
             <li>Use the <strong>refresh</strong> button to ingest it. An update log opens — when it reads <strong>Done</strong>, the channels (and guide) are loaded.</li>
             <li>Click a provider row to browse what came in: its channels and groups. For an <strong>XMLTV</strong> provider, you'll see the <strong>guide</strong> instead — channels on the left, that channel's programmes on the right.</li>
@@ -156,10 +157,39 @@
             <li>Hand out the <strong>EPG / Guide Link</strong> from the Links overlay — it serves guide data for just the channels in that playlist.</li>
         </ol>
         <p>The guide matches programmes to channels by <strong>tvg-id</strong>, so a channel only shows a guide if its tvg-id matches one in the guide source. You can check any channel's guide with the <strong>G</strong> button in the channel editor.</p>
+        <p>Along with titles and descriptions, the guide carries everything the source provides: episode titles, season and episode numbers, original air dates, categories, programme images, ratings, and <strong>New</strong>, <strong>Live</strong>, <strong>Premiere</strong> and <strong>Previously shown</strong> flags. Players such as Emby, Jellyfin and Plex use these for series recordings, "new episodes only", badges and filters. Markers some providers tack onto titles (like <code>ᴺᵉʷ</code> or <code>ᴸᶦᵛᵉ</code>) are removed and turned into the matching flag.</p>
+        <div class="note">One guide source rarely covers every channel. To fill the gaps from several sources, use a <a href="#combined">Combined guide</a>.</div>
+    </section>
+
+    <section id="combined">
+        <h2><span class="num">7</span> Combining guides</h2>
+        <p>A <strong>Combined guide</strong> builds one guide for a playlist from several sources. Each channel takes its listings from the first source that matches it, and anything no source matches keeps its own provider's guide, so you never end up with less than you had.</p>
+        <ol>
+            <li>Add each extra guide you want as an <strong>XMLTV</strong> provider and refresh it. Free guides for streaming services (Samsung TV Plus, Pluto TV, Roku and others) work well.</li>
+            <li>Add a provider of type <strong>Combined guide</strong>. You need an Xtream, M3U or manual provider first: a Combined guide is built <em>for</em> one of them.</li>
+            <li>Click the Combined guide row to open its editor, and check <strong>Built for provider</strong> at the top. The guide covers all of that provider's channels.</li>
+            <li>Under <strong>Sources</strong>, add your XMLTV providers and put them in order. The first source that matches a channel wins.</li>
+            <li>Set the Combined guide as your playlist's <strong>guide provider</strong>.</li>
+        </ol>
+        <p>Sources match a channel by its <strong>tvg-id</strong>, or by its channel name once country prefixes like <code>US:</code> are removed. For each source you can narrow what it may match:</p>
+        <ul class="steps">
+            <li><strong>Only these groups:</strong> tick the groups the source is for. Nothing ticked means all groups.</li>
+            <li><strong>Only names starting with:</strong> for example <code>FR</code> to use a French guide only for channels named <code>FR …</code>.</li>
+            <li><strong>Match by tvg-id:</strong> untick it for sources whose ids don't line up with your provider's, so they match by name only.</li>
+        </ul>
+        <p><strong>Groups never matched</strong> (for example local channels) always keep their own provider's guide.</p>
+        <p>The <strong>Channels</strong> list shows where each channel's listings come from and how it matched. Click a summary block at the top (a source, <em>own guide</em>, <em>needs review</em>, <em>manual</em>) to filter the list. On any channel you can:</p>
+        <ul class="steps">
+            <li><strong>Set</strong> — pick a specific channel from one of the sources.</li>
+            <li><strong>Own guide</strong> — always use the channel's own provider guide.</li>
+            <li><strong>Auto</strong> — undo a manual choice and let matching decide again.</li>
+        </ul>
+        <p>Manual choices are kept through every rebuild. Every change rebuilds the guide within a minute, and it also rebuilds by itself whenever one of its sources, or the provider it's built for, refreshes.</p>
+        <div class="note"><strong>Schedules Direct:</strong> if an administrator has enabled <a href="https://www.schedulesdirect.org/" target="_blank" rel="noopener">Schedules Direct</a> for your account, you can add your own Schedules Direct membership as a provider and use it as a source too. It matches channels to the stations in your Schedules Direct lineups (manage those on their website). Listings download at most once a day, at the provider's refresh time.</div>
     </section>
 
     <section id="twofa">
-        <h2><span class="num">7</span> Two-factor authentication (2FA)</h2>
+        <h2><span class="num">8</span> Two-factor authentication (2FA)</h2>
         <p>Two-factor authentication adds a one-time code from your phone on top of your password, so your account stays safe even if your password is exposed.</p>
         <ol>
             <li>Open <span class="path">Settings → Security</span>. You may be asked to re-enter your password first.</li>
@@ -172,7 +202,7 @@
     </section>
 
     <section id="password">
-        <h2><span class="num">8</span> Changing your password</h2>
+        <h2><span class="num">9</span> Changing your password</h2>
         <ol>
             <li>Open <span class="path">Settings → Security</span>.</li>
             <li>Under <strong>Update password</strong>, enter your current password, then your new password twice.</li>
@@ -182,7 +212,7 @@
     </section>
 
     <section id="email">
-        <h2><span class="num">9</span> Verifying your email</h2>
+        <h2><span class="num">10</span> Verifying your email</h2>
         <p>When you register, we email you a 6-digit verification code.</p>
         <ol>
             <li>Check your inbox for the message from {{ config('app.name', 'Guidearr') }} and copy the 6-digit code.</li>
@@ -193,7 +223,7 @@
     </section>
 
     <section id="delete">
-        <h2><span class="num">10</span> Deleting your account</h2>
+        <h2><span class="num">11</span> Deleting your account</h2>
         <ol>
             <li>Open <span class="path">Settings → Profile</span>.</li>
             <li>Scroll to the <strong>Delete account</strong> section at the bottom.</li>

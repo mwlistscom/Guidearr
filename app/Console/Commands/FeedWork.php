@@ -372,7 +372,8 @@ class FeedWork extends Command
                 ->where('enabled', true)->where('user_id', $source->user_id)->get()
                 ->filter(fn (Provider $p) => $p->type === 'combined' || SdAccess::allows($p->user_id));
         }
-        $guides = $guides->merge(CombinedBuilder::usingSource($source)->where('enabled', true))->unique('id');
+        $guides = $guides->merge(CombinedBuilder::usingSource($source)->where('enabled', true))
+            ->merge(CombinedBuilder::builtFor($source)->where('enabled', true))->unique('id');
         foreach ($guides as $p) {
             FeedQueue::enqueue($p);
             $kind = $p->type === 'combined' ? 'Combined' : 'Schedules Direct';

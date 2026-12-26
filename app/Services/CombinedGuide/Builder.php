@@ -28,6 +28,9 @@ class Builder
 
     public const MAX_SOURCES = 10;
 
+    /** Provider types a Combined guide can be built for (they supply the channels). */
+    public const BASE_TYPES = ['xtream', 'm3u', 'manual'];
+
     private PDO $db;
 
     private ProviderStore $store;
@@ -78,6 +81,85 @@ class Builder
         return array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) self::meta($db, 'exclude_groups', '')))));
     }
 
+    /** The provider this guide is built for, if it is still the owner's and supplies channels. */
+    public static function base(Provider $cg, PDO $db): ?Provider
+    {
+        $id = (int) self::meta($db, 'base_provider_id', '0');
+        $p = $id > 0 ? Provider::find($id) : null;
+
+        return $p && $p->user_id === $cg->user_id && in_array($p->type, self::BASE_TYPES, true) && ProviderStore::exists($p->id) ? $p : null;
+    }
+
+    /**
+     * The channels to build for: every channel of the base provider, plus any channel of a playlist
+     * using this guide that the base doesn't cover (another provider, or a playlist's own tvg-id).
+     *
+     * @return array{channels:list<array>, playlists:int}
+     */
+    public static function targets(Provider $cg): array
+    {
+        $db = (new ProviderStore($cg->id))->pdo();
+        self::ensureTables($db);
+        $fromPlaylists = SdImporter::targets($cg);
+        $base = self::base($cg, $db);
+        if (! $base) {
+            return $fromPlaylists;
+        }
+        $channels = [];
+        $seen = [];
+        (new ProviderStore($base->id))->streamForSeed(function (array $r) use (&$channels, &$seen, $base) {
+            $tvg = trim((string) $r['tvg_id']);
+            if ($tvg === '') {
+                return;
+            }
+            $channels[] = ['tvg_id' => $tvg, 'name' => (string) $r['name'], 'group_title' => (string) $r['group_title'],
+                'tvg_logo' => (string) $r['tvg_logo'], 'provider_id' => $base->id];
+            $seen[$tvg] = true;
+        });
+        foreach ($fromPlaylists['channels'] as $c) {
+            if (! isset($seen[$c['tvg_id']])) {
+                $channels[] = $c;
+            }
+        }
+
+        return ['channels' => $channels, 'playlists' => $fromPlaylists['playlists']];
+    }
+
+    /** The base provider's groups, in its group order, with channel counts. @return list<array{name:string,count:int}> */
+    public static function baseGroups(Provider $cg): array
+    {
+        $db = (new ProviderStore($cg->id))->pdo();
+        self::ensureTables($db);
+        $base = self::base($cg, $db);
+        if (! $base) {
+            return [];
+        }
+        $out = [];
+        (new ProviderStore($base->id))->streamForSeed(function (array $r) use (&$out) {
+            $g = trim((string) $r['group_title']);
+            if ($g !== '') {
+                $out[$g] = ($out[$g] ?? 0) + 1;
+            }
+        });
+
+        return array_map(fn ($name, $n) => ['name' => (string) $name, 'count' => $n], array_keys($out), $out);
+    }
+
+    /** Combined guides built for $base (same owner). @return \Illuminate\Support\Collection<int, Provider> */
+    public static function builtFor(Provider $base)
+    {
+        return Provider::where('type', 'combined')->where('user_id', $base->user_id)->get()
+            ->filter(function (Provider $cg) use ($base) {
+                if (! ProviderStore::exists($cg->id)) {
+                    return false;
+                }
+                $db = (new ProviderStore($cg->id))->pdo();
+                self::ensureTables($db);
+
+                return (int) self::meta($db, 'base_provider_id', '0') === $base->id;
+            })->values();
+    }
+
     /** Combined guides that list $source as a source (same owner). @return \Illuminate\Support\Collection<int, Provider> */
     public static function usingSource(Provider $source)
     {
@@ -115,8 +197,9 @@ class Builder
     /** @return array{guide_channels:int, programmes:int, counts:array<string,int>} */
     public function run(callable $log): array
     {
-        $targets = SdImporter::targets($this->provider);
-        $log(count($targets['channels']).' channels in '.$targets['playlists'].' playlist(s) use this guide.');
+        $targets = self::targets($this->provider);
+        $base = self::base($this->provider, $this->db);
+        $log(count($targets['channels']).' channels'.($base ? " from '{$base->name}' and" : ' in').' '.$targets['playlists'].' playlist(s) using this guide.');
         $sources = $this->liveSources();
 
         $auto = $this->match($targets['channels'], $sources);
