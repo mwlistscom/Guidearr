@@ -356,6 +356,61 @@ class SchedulesDirectTest extends TestCase
         $this->assertCount(5, $this->calls, 'five login tests an hour, then refused without contacting Schedules Direct');
     }
 
+    private function m3uSource(User $u): Provider
+    {
+        $this->app->instance(\App\Services\M3uDownloader::class, new class extends \App\Services\M3uDownloader
+        {
+            public function __construct() {}
+
+            public function download(string $url, string $dest): object
+            {
+                $body = "#EXTM3U\n#EXTINF:-1 tvg-id=\"CNN.us\" group-title=\"US-NEWS\",US: CNN\nhttp://m/1.ts\n";
+                file_put_contents($dest, $body);
+
+                return (object) ['ok' => true, 'bytes' => strlen($body), 'error' => null];
+            }
+        });
+
+        return Provider::create(['user_id' => $u->id, 'name' => 'List', 'type' => 'm3u', 'url' => 'http://m/get.m3u', 'enabled' => true, 'refresh_hour' => 2]);
+    }
+
+    public function test_a_source_provider_refresh_rebuilds_the_schedules_direct_guide_that_falls_back_on_it(): void
+    {
+        $me = $this->user();
+        SdAccess::select($me->id);
+        $sd = $this->sdProvider($me);
+        $src = $this->m3uSource($me);
+        $pl = Playlist::create(['user_id' => $me->id, 'name' => 'PL', 'cipher' => 'sdKey654321', 'channel_start' => 100, 'enabled' => true, 'guide_provider_id' => $sd->id]);
+        $pl->providers()->sync([$src->id]);
+        FeedQueue::enqueue($src);
+
+        $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
+
+        $this->assertTrue(\App\Models\FeedLog::where('provider_id', $src->id)->where('message', 'like', 'Rebuilding the Schedules Direct guide%')->exists());
+        $this->assertTrue(FeedQueue::where('provider_id', $sd->id)->exists(), 'the Schedules Direct guide was queued for a rebuild');
+    }
+
+    public function test_an_unrelated_or_disallowed_source_queues_no_rebuild(): void
+    {
+        $me = $this->user();
+        SdAccess::select($me->id);
+        $sd = $this->sdProvider($me);
+        $src = $this->m3uSource($me);
+        $pl = Playlist::create(['user_id' => $me->id, 'name' => 'PL', 'cipher' => 'sdKey654321', 'channel_start' => 100, 'enabled' => true, 'guide_provider_id' => null]);
+        $pl->providers()->sync([$src->id]);
+        FeedQueue::enqueue($src);
+        $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
+        $this->assertFalse(FeedQueue::where('provider_id', $sd->id)->exists(), 'playlist does not use the SD guide');
+
+        $pl->forceFill(['guide_provider_id' => $sd->id])->save();
+        SdAccess::select(null);
+        $sd->forceFill(['enabled' => true])->save();   // even if somehow re-enabled
+        FeedQueue::enqueue($src);
+        $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
+        $this->assertFalse(FeedQueue::where('provider_id', $sd->id)->exists(), 'not while Schedules Direct is off for this user');
+        $this->assertSame([], $this->calls);
+    }
+
     public function test_a_manual_choice_survives_a_re_check_and_excluded_groups_are_never_matched(): void
     {
         $me = $this->user();

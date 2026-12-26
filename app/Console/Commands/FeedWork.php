@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\FeedQueue;
+use App\Models\Playlist;
 use App\Models\Provider;
 use App\Services\M3uDownloader;
 use App\Services\M3uGuideImporter;
@@ -265,6 +266,7 @@ class FeedWork extends Command
         $provider->forceFill(['last_status' => 'ok', 'last_refresh_at' => now()])->save();
         $job->markDone();
         $this->syncPlaylists($job, $provider);
+        $this->rebuildSchedulesDirectGuides($job, $provider);
         $job->log('info', 'Done.');
     }
 
@@ -330,6 +332,30 @@ class FeedWork extends Command
         $job->log('info', "Done. {$g['guide_channels']} guide channels, {$g['programmes']} programmes.");
     }
 
+    /**
+     * A Schedules Direct guide copies unmatched channels' listings from the providers that supply
+     * them, so rebuild it when one of those providers has new data. That rebuild sends no request to
+     * Schedules Direct unless its daily download is due anyway (Importer::downloadDue()).
+     */
+    private function rebuildSchedulesDirectGuides(FeedQueue $job, Provider $source): void
+    {
+        $guideIds = Playlist::where('user_id', $source->user_id)
+            ->whereNotNull('guide_provider_id')
+            ->whereHas('providers', fn ($q) => $q->whereKey($source->id))
+            ->pluck('guide_provider_id')->unique();
+        if ($guideIds->isEmpty()) {
+            return;
+        }
+        $sd = Provider::whereIn('id', $guideIds)->where('type', 'schedulesdirect')->where('enabled', true)
+            ->where('user_id', $source->user_id)->get();
+        foreach ($sd as $p) {
+            if (SdAccess::allows($p->user_id)) {
+                FeedQueue::enqueue($p);
+                $job->log('info', "Rebuilding the Schedules Direct guide '{$p->name}' (#{$p->id}) with this provider's new listings.");
+            }
+        }
+    }
+
     private function ingestXtream(FeedQueue $job, Provider $provider): void
     {
         if (! $provider->url) {
@@ -364,6 +390,7 @@ class FeedWork extends Command
         $provider->forceFill(['last_status' => 'ok', 'last_refresh_at' => now()])->save();
         $job->markDone();
         $this->syncPlaylists($job, $provider);
+        $this->rebuildSchedulesDirectGuides($job, $provider);
         $job->log('info', "Done. {$r['channels']} channels, {$r['groups']} groups, {$r['guide_channels']} guide channels, {$r['programmes']} programmes.");
     }
 
