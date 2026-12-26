@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 
 class ProviderController extends Controller
@@ -610,6 +611,13 @@ class ProviderController extends Controller
 
     private function sdLoginError(string $username, string $hash): ?string
     {
+        // A handful of login tests per user per hour: each one reaches Schedules Direct, and
+        // repeated failures there lock the member's account.
+        $key = 'sd-login:'.Auth::id();
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return 'Too many Schedules Direct login attempts; try again in '.ceil(RateLimiter::availableIn($key) / 60).' minutes.';
+        }
+        RateLimiter::hit($key, 3600);
         try {
             (new SdClient($username, $hash))->login();
 

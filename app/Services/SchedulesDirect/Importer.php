@@ -73,16 +73,59 @@ class Importer
     /** @return array{guide_channels:int, programmes:int, sd_channels:int, fallback_channels:int} */
     public function run(callable $log): array
     {
-        $this->client->login();
-        $lineups = $this->refreshLineups($log);
+        // Schedules Direct is contacted at most once per guide day (see downloadDue()). Any other
+        // refresh, a manual one or a re-check, re-matches and rebuilds from the data already held.
+        $download = $this->downloadDue();
+        if ($download) {
+            $this->client->login();
+            $lineups = $this->refreshLineups($log);
+        } else {
+            $lineups = (int) $this->db->query('SELECT COUNT(DISTINCT lineup) FROM sd_stations')->fetchColumn();
+            $log('Schedules Direct was already downloaded for today (at '.date('Y-m-d H:i', (int) self::meta($this->db, 'last_download_at'))
+                .'); the next download is after '.$this->nextSlot()->format('Y-m-d H:i').'. Re-matching and rebuilding from the stored data.');
+        }
         $targets = self::targets($this->provider);
         $log(count($targets['channels']).' channels in '.$targets['playlists'].' playlist(s) use this guide.');
 
         $map = $this->match($targets['channels'], $log);
-        $this->fetchSchedules(array_values(array_unique(array_values($map))), $log);
-        $this->fetchPrograms($log);
+        if ($download) {
+            $this->fetchSchedules(array_values(array_unique(array_values($map))), $log);
+            $this->fetchPrograms($log);
+            self::setMeta($this->db, 'last_download_at', (string) now()->getTimestamp());
+            self::setMeta($this->db, 'last_download_account', $this->accountKey());
+        }
 
-        return $this->compose($targets, $map, $log) + ['lineups' => $lineups];
+        return $this->compose($targets, $map, $log) + ['lineups' => $lineups, 'downloaded' => $download];
+    }
+
+    /**
+     * One download per guide day, counted from the provider's daily refresh time: allowed when the
+     * last successful download predates the most recent such time. The first run and a change of
+     * account may download at once. A failed run records nothing, so its retries (already limited
+     * by the queue's backoff and error budget) can still complete the day's download.
+     */
+    public function downloadDue(): bool
+    {
+        $last = self::meta($this->db, 'last_download_at');
+        if ($last === null || self::meta($this->db, 'last_download_account') !== $this->accountKey()
+            || (int) $this->db->query('SELECT COUNT(*) FROM sd_stations')->fetchColumn() === 0) {
+            return true;
+        }
+
+        return (int) $last < $this->nextSlot()->subDay()->getTimestamp();
+    }
+
+    /** The next daily refresh time (app timezone, as feed:due uses). */
+    private function nextSlot(): \Carbon\CarbonInterface
+    {
+        $slot = now()->setTime((int) ($this->provider->refresh_hour ?? 0), (int) ($this->provider->refresh_minute ?? 0), 0);
+
+        return $slot->lessThanOrEqualTo(now()) ? $slot->addDay() : $slot;
+    }
+
+    private function accountKey(): string
+    {
+        return hash('sha256', strtolower(trim((string) $this->provider->username)));
     }
 
     // ---------------------------------------------------------------- 1. lineups
