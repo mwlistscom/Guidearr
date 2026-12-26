@@ -212,13 +212,14 @@ class SchedulesDirectTest extends TestCase
         $admin->forceFill(['is_admin' => true, 'status' => 'active', 'must_change_password' => false])->save();
         $me = $this->user();
         $prefix = config('guidearr.admin.path', 'admin');
+        $base = ['serve_max_ips' => 5, 'serve_window_hours' => 24, 'worker_limit' => 2];   // always on the form
 
         $this->actingAs($admin)->get("/{$prefix}/config")->assertOk()->assertSee('name="schedules_direct_user_id"', false);
-        $this->actingAs($admin)->put(route('admin.settings.update'), ['sd_section' => 1, 'schedules_direct_user_id' => $me->id])->assertRedirect();
+        $this->actingAs($admin)->put(route('admin.settings.update'), $base + ['sd_section' => 1, 'schedules_direct_user_id' => $me->id])->assertSessionHasNoErrors();
         $this->assertSame($me->id, SdAccess::userId());
-        $this->actingAs($admin)->put(route('admin.settings.update'), ['worker_limit' => 2])->assertRedirect();
+        $this->actingAs($admin)->put(route('admin.settings.update'), $base)->assertSessionHasNoErrors();
         $this->assertSame($me->id, SdAccess::userId(), 'a post without the section leaves it alone');
-        $this->actingAs($admin)->put(route('admin.settings.update'), ['sd_section' => 1, 'schedules_direct_user_id' => 0])->assertRedirect();
+        $this->actingAs($admin)->put(route('admin.settings.update'), $base + ['sd_section' => 1, 'schedules_direct_user_id' => 0])->assertSessionHasNoErrors();
         $this->assertNull(SdAccess::userId());
     }
 
