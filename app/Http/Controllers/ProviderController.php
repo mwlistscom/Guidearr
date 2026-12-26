@@ -48,6 +48,9 @@ class ProviderController extends Controller
         if ($data['type'] === 'schedulesdirect') {
             return $this->storeSchedulesDirect($data);
         }
+        if ($data['type'] === 'combined') {
+            return $this->storeCombined($data);
+        }
 
         // Confirm the source actually matches the declared type (skips 'manual').
         if ($data['type'] !== 'manual') {
@@ -111,6 +114,12 @@ class ProviderController extends Controller
         $data = $v->validated();
         if ($provider->type === 'schedulesdirect' || $data['type'] === 'schedulesdirect') {
             return $this->updateSchedulesDirect($provider, $data);
+        }
+        if ($provider->type === 'combined' || $data['type'] === 'combined') {
+            abort_unless($provider->type === 'combined' && $data['type'] === 'combined', 422, 'Provider type can’t be changed.');
+            $provider->update(['name' => $data['name'], 'enabled' => $data['enabled'] ?? $provider->enabled, 'last_touch_at' => now()]);
+
+            return response()->json(['message' => 'Provider updated.']);
         }
 
         // Leaving the password blank on edit keeps the existing one.
@@ -528,11 +537,12 @@ class ProviderController extends Controller
         $manual = $request->input('type') === 'manual';
         $xtream = $request->input('type') === 'xtream';
         $sd = $request->input('type') === 'schedulesdirect';
+        $combined = $request->input('type') === 'combined';
 
         return \Illuminate\Support\Facades\Validator::make($request->all(), [
             'name'         => ['required', 'string', 'max:128'],
             'type'         => ['required', Rule::in(Provider::TYPES)],
-            'url'          => [$manual || $sd ? 'nullable' : 'required', 'nullable', 'string', 'max:1024', 'url'],
+            'url'          => [$manual || $sd || $combined ? 'nullable' : 'required', 'nullable', 'string', 'max:1024', 'url'],
             'epg_url'      => ['nullable', 'string', 'max:1024', 'url'],
             'username'     => [$xtream || $sd ? 'required' : 'nullable', 'nullable', 'string', 'max:255'],
             'password'     => [$xtream ? 'required' : 'nullable', 'nullable', 'string', 'max:255'],
@@ -548,6 +558,24 @@ class ProviderController extends Controller
      * password is kept only as the SHA-1 hash the Schedules Direct API takes (still encrypted at rest),
      * and the login is tried exactly once: Schedules Direct locks accounts after repeated failures.
      */
+    /**
+     * A Combined guide builds a playlist guide from the user's other providers, so it needs at least
+     * one of them first. It downloads nothing itself; sources are chosen in its editor.
+     */
+    private function storeCombined(array $data)
+    {
+        if (! Provider::where('user_id', Auth::id())->where('type', '!=', 'combined')->exists()) {
+            return response()->json(['message' => 'Add a provider first: a Combined guide is built from your other providers.'], 422);
+        }
+        $provider = Provider::create([
+            'user_id' => Auth::id(), 'name' => $data['name'], 'type' => 'combined', 'url' => null,
+            'enabled' => $data['enabled'] ?? true, 'enhance_guide' => false, 'refresh_hour' => $data['refresh_hour'] ?? null,
+            'last_status' => 'ok', 'last_refresh_at' => now(), 'last_touch_at' => now(),
+        ]);
+
+        return response()->json(['id' => $provider->id, 'message' => 'Combined guide added. Open it to choose its sources.'], 201);
+    }
+
     private function storeSchedulesDirect(array $data)
     {
         abort_unless(SdAccess::allows(Auth::id()), 403, 'Schedules Direct is not enabled for this account.');

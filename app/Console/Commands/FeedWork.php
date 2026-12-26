@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\FeedQueue;
 use App\Models\Playlist;
 use App\Models\Provider;
+use App\Services\CombinedGuide\Builder as CombinedBuilder;
 use App\Services\M3uDownloader;
 use App\Services\M3uGuideImporter;
 use App\Services\M3uParser;
@@ -155,6 +156,11 @@ class FeedWork extends Command
 
                     return;
 
+                case 'combined':
+                    $this->ingestCombined($job, $provider);
+
+                    return;
+
                 default: // anything unexpected — validate only
                     $job->log('info', strtoupper($provider->type).' validation only.');
                     $check = $validator->validate($provider->type, $provider->url, $provider->username, $provider->password);
@@ -266,7 +272,7 @@ class FeedWork extends Command
         $provider->forceFill(['last_status' => 'ok', 'last_refresh_at' => now()])->save();
         $job->markDone();
         $this->syncPlaylists($job, $provider);
-        $this->rebuildSchedulesDirectGuides($job, $provider);
+        $this->rebuildDependentGuides($job, $provider);
         $job->log('info', 'Done.');
     }
 
@@ -296,6 +302,22 @@ class FeedWork extends Command
             return;
         }
 
+        $provider->forceFill(['last_status' => 'ok', 'last_refresh_at' => now()])->save();
+        $job->markDone();
+        $this->rebuildDependentGuides($job, $provider);
+        $job->log('info', "Done. {$g['guide_channels']} guide channels, {$g['programmes']} programmes.");
+    }
+
+    /** A Combined guide: matching and building from stored data only; it downloads nothing itself. */
+    private function ingestCombined(FeedQueue $job, Provider $provider): void
+    {
+        try {
+            $g = (new CombinedBuilder($provider))->run(fn (string $m) => $job->log('info', $m));
+        } catch (Throwable $e) {
+            $this->failJob($job, $provider, 'Combined guide build failed: '.$e->getMessage());
+
+            return;
+        }
         $provider->forceFill(['last_status' => 'ok', 'last_refresh_at' => now()])->save();
         $job->markDone();
         $job->log('info', "Done. {$g['guide_channels']} guide channels, {$g['programmes']} programmes.");
@@ -333,26 +355,28 @@ class FeedWork extends Command
     }
 
     /**
-     * A Schedules Direct guide copies unmatched channels' listings from the providers that supply
-     * them, so rebuild it when one of those providers has new data. That rebuild sends no request to
-     * Schedules Direct unless its daily download is due anyway (Importer::downloadDue()).
+     * Guides built from other providers' data: a Schedules Direct or Combined guide copies unmatched
+     * channels' listings from the providers that supply them, and a Combined guide also reads its
+     * sources. Rebuild them when one of those has new data. A rebuild sends no request to Schedules
+     * Direct unless its daily download is due anyway (Importer::downloadDue()).
      */
-    private function rebuildSchedulesDirectGuides(FeedQueue $job, Provider $source): void
+    private function rebuildDependentGuides(FeedQueue $job, Provider $source): void
     {
+        $guides = collect();
         $guideIds = Playlist::where('user_id', $source->user_id)
             ->whereNotNull('guide_provider_id')
             ->whereHas('providers', fn ($q) => $q->whereKey($source->id))
             ->pluck('guide_provider_id')->unique();
-        if ($guideIds->isEmpty()) {
-            return;
+        if ($guideIds->isNotEmpty()) {
+            $guides = Provider::whereIn('id', $guideIds)->whereIn('type', ['schedulesdirect', 'combined'])
+                ->where('enabled', true)->where('user_id', $source->user_id)->get()
+                ->filter(fn (Provider $p) => $p->type === 'combined' || SdAccess::allows($p->user_id));
         }
-        $sd = Provider::whereIn('id', $guideIds)->where('type', 'schedulesdirect')->where('enabled', true)
-            ->where('user_id', $source->user_id)->get();
-        foreach ($sd as $p) {
-            if (SdAccess::allows($p->user_id)) {
-                FeedQueue::enqueue($p);
-                $job->log('info', "Rebuilding the Schedules Direct guide '{$p->name}' (#{$p->id}) with this provider's new listings.");
-            }
+        $guides = $guides->merge(CombinedBuilder::usingSource($source)->where('enabled', true))->unique('id');
+        foreach ($guides as $p) {
+            FeedQueue::enqueue($p);
+            $kind = $p->type === 'combined' ? 'Combined' : 'Schedules Direct';
+            $job->log('info', "Rebuilding the {$kind} guide '{$p->name}' (#{$p->id}) with this provider's new listings.");
         }
     }
 
@@ -390,7 +414,7 @@ class FeedWork extends Command
         $provider->forceFill(['last_status' => 'ok', 'last_refresh_at' => now()])->save();
         $job->markDone();
         $this->syncPlaylists($job, $provider);
-        $this->rebuildSchedulesDirectGuides($job, $provider);
+        $this->rebuildDependentGuides($job, $provider);
         $job->log('info', "Done. {$r['channels']} channels, {$r['groups']} groups, {$r['guide_channels']} guide channels, {$r['programmes']} programmes.");
     }
 

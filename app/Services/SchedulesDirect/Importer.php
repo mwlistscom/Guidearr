@@ -2,7 +2,9 @@
 
 namespace App\Services\SchedulesDirect;
 
+use App\Models\FeedQueue;
 use App\Models\Playlist;
+use App\Services\CombinedGuide\Builder;
 use App\Models\Provider;
 use App\Services\M3uGuideImporter;
 use App\Services\PlaylistChannels;
@@ -89,14 +91,65 @@ class Importer
         $log(count($targets['channels']).' channels in '.$targets['playlists'].' playlist(s) use this guide.');
 
         $map = $this->match($targets['channels'], $log);
+        // Stations this provider fetches: its own matches plus those chosen in Combined guides.
+        $wanted = array_values(array_unique([...array_values($map), ...$this->combinedStations()]));
+        $fetched = false;
         if ($download) {
-            $this->fetchSchedules(array_values(array_unique(array_values($map))), $log);
+            $this->fetchSchedules($wanted, $log);
             $this->fetchPrograms($log);
             self::setMeta($this->db, 'last_download_at', (string) now()->getTimestamp());
             self::setMeta($this->db, 'last_download_account', $this->accountKey());
+            $fetched = true;
+        } elseif ($new = $this->neverFetched($wanted)) {
+            // A station chosen since today's download is fetched once now, then joins the daily
+            // cycle. Each station can trigger this only once: it is marked as tried either way.
+            $log(count($new).' newly matched station(s) have never been fetched; fetching just those.');
+            $this->client->login();
+            $this->fetchSchedules($new, $log);
+            $this->markTried($new);
+            $this->fetchPrograms($log);
+            $fetched = true;
+        }
+        if ($fetched) {
+            foreach (Builder::usingSource($this->provider) as $cg) {
+                FeedQueue::enqueue($cg);
+                $log("Rebuilding the Combined guide '{$cg->name}' (#{$cg->id}) with the new listings.");
+            }
         }
 
         return $this->compose($targets, $map, $log) + ['lineups' => $lineups, 'downloaded' => $download];
+    }
+
+    /** Stations picked from this provider in the owner's Combined guides. */
+    private function combinedStations(): array
+    {
+        $out = [];
+        foreach (Builder::usingSource($this->provider) as $cg) {
+            $st = (new ProviderStore($cg->id))->pdo()->prepare('SELECT DISTINCT ref FROM cg_map WHERE src = ? AND ref IS NOT NULL');
+            $st->execute([$this->provider->id]);
+            array_push($out, ...array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)));
+        }
+
+        return $out;
+    }
+
+    private function neverFetched(array $stations): array
+    {
+        if (! $stations) {
+            return [];
+        }
+        $have = array_flip(array_map('strval', $this->db->query('SELECT DISTINCT station_id FROM sd_sched_md5')->fetchAll(PDO::FETCH_COLUMN)));
+        $known = array_flip(array_map('strval', $this->db->query('SELECT DISTINCT station_id FROM sd_stations')->fetchAll(PDO::FETCH_COLUMN)));
+
+        return array_values(array_filter($stations, fn ($s) => ! isset($have[$s]) && isset($known[$s])));
+    }
+
+    private function markTried(array $stations): void
+    {
+        $st = $this->db->prepare("INSERT OR IGNORE INTO sd_sched_md5 (station_id, date, md5) VALUES (?, 'tried', '')");
+        foreach ($stations as $s) {
+            $st->execute([$s]);
+        }
     }
 
     /**
