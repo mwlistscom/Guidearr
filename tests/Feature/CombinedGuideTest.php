@@ -234,7 +234,8 @@ class CombinedGuideTest extends TestCase
         $this->assertSame([['id' => $mine->id, 'groups' => [], 'prefix' => 'US', 'by_id' => true]], Builder::sources((new ProviderStore($cg->id))->pdo()));
         $this->actingAs($other)->get("/providers/{$cg->id}/combined")->assertForbidden();
         $this->actingAs($me)->get("/providers/{$cg->id}/combined")->assertOk()->assertSee('Combined guide');
-        $this->actingAs($me)->getJson("/providers/{$cg->id}/combined/data")->assertOk()->assertJsonPath('rows.0.tvg_id', 'CNN.us');
+        $this->actingAs($me)->getJson("/providers/{$cg->id}/combined/data")->assertOk()->assertJsonPath('rows.0.tvg_id', 'CNN.us')
+            ->assertJsonPath('groups', [['name' => 'NEWS', 'count' => 1]]);
     }
 
     // ---------------------------------------------------------------- Schedules Direct as a source

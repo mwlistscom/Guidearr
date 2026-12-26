@@ -81,7 +81,12 @@ class CombinedGuideController extends Controller
             $map[$r['tvg_id']] = $r;
         }
         $rows = [];
+        $groups = [];   // the playlist's groups, in playlist order, for the group checklists
         foreach (SdImporter::targets($provider)['channels'] as $c) {
+            $g = trim($c['group_title']);
+            if ($g !== '') {
+                $groups[$g] = ($groups[$g] ?? 0) + 1;
+            }
             if (isset($rows[$c['tvg_id']])) {
                 $rows[$c['tvg_id']]['copies']++;
 
@@ -102,6 +107,7 @@ class CombinedGuideController extends Controller
             'candidates' => $this->candidates()->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'type' => $p->type])->values(),
             'options' => $options,
             'exclude_groups' => implode("\n", Builder::excludedGroups($db)),
+            'groups' => array_map(fn ($name, $n) => ['name' => (string) $name, 'count' => $n], array_keys($groups), $groups),
         ]);
     }
 
