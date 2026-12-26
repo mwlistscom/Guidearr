@@ -1,49 +1,58 @@
-# v1.23.45 — Full programme details in the EPG
+# v1.23.46 — Schedules Direct guides (one user, admin-chosen)
 
-> **No rebuild needed.** `git pull` is enough; no containers need recreating. Guides pick up the new flags on
-> their next refresh.
+> **No rebuild needed.** `git pull` is enough; no containers need recreating. Schedules Direct stays **off**
+> until an admin chooses a user under Admin → Configuration.
 
 ---
 
 ## Added
 
-### Every programme field, not just title and description
+### Schedules Direct as a guide provider
 
-Guidearr stored more about each programme than it served. The EPG it hands to players now includes:
+[Schedules Direct](https://www.schedulesdirect.org/) is a paid, member-supported listings service for North
+America and the UK. A member can now add their account as a provider and use it as a playlist's guide:
 
-- **Episode title** (`sub-title`)
-- **Original air date** (`date`)
-- **Every category**, such as Sports, Movie or News
-- **Programme image**
-- **Every episode number** the guide provides: `xmltv_ns`, `onscreen` (S02E05) and `dd_progid`
-- **Rating**, such as TV-PG
+1. **Admin → Configuration → Schedules Direct:** choose the user allowed to use it.
+2. That user adds a provider of type **Schedules Direct** with their account username and password.
+3. They set it as the playlist's **guide** and refresh.
 
-Players like Emby, Jellyfin and Plex use these for series recordings, season and episode display, the Sports,
-Movies, News and Kids filters, artwork and parental controls.
+Guidearr matches the playlist's channels to the stations in the account's lineups (manage lineups on the
+Schedules Direct website). Matched channels get Schedules Direct listings, with episode titles, season and
+episode numbers, genres, air dates, ratings and New / Live / Premiere / Previously-shown flags. **Every other
+channel keeps its own provider's guide**, so switching never loses listings.
 
-### New, Live and repeat flags
+### One user at a time
 
-Guidearr now reads and serves the **New**, **Live**, **Premiere**, **Last chance** and **Previously shown** flags
-from XMLTV guides. They drive LIVE and NEW badges, and "record new episodes only".
+Guidearr is not yet an approved Schedules Direct client, so the feature is off until an admin picks a user, and
+only one user can use it. Choosing someone else, or nobody, disables every other Schedules Direct provider,
+deletes its stored password, and stops serving its listings.
+
+### Matches page
+
+Open the Schedules Direct provider to see every channel, the station it got and how:
+
+- **callsign** or **exact** name: confident.
+- **review**: a close name (shown with its score). Worth a glance.
+- **manual**: your choice. Pin a station, keep the channel on its own guide, or put it back to automatic.
+  Manual choices survive every re-check.
+
+Groups can be excluded from matching, for example local channels you would rather keep on your provider's
+guide. **Re-check matches** runs matching on demand; it also runs on every refresh.
 
 ## Changed
 
-- Some providers mark titles with characters like `Inside Edition  ᴺᵉʷ` or `Bengals @ Colts ᴸᶦᵛᵉ`. Those
-  markers now come off the title and become the matching flag, so players show their own badge.
-- The served EPG is larger, about half as big again (a real 400,000-programme guide went from 99 MB to 146 MB
-  before compression). Players ignore anything they don't use.
+Only changed data is downloaded: lineups when Schedules Direct reports a change, schedules whose checksum
+changed, and new or changed programmes. Requests are batched and capped:
 
-## Fixed
+| Setting | Default | |
+|---|---|---|
+| `SD_DAYS` | 7 | days of listings (1–14) |
+| `SD_MAX_STATIONS` | 3000 | most stations fetched for one account |
 
-- Control characters and invalid UTF-8 in a provider's guide text are dropped from the EPG instead of producing
-  XML that strict players reject.
-- Programme images are only served when they are http(s) links.
+## Security
 
-## Upgrading
-
-```bash
-git pull
-```
-
-Fields already stored (episode title, date, rating, one category and one episode number) appear in the EPG
-straight away. The flags, extra categories and extra episode numbers appear after each guide's next refresh.
+- The password is stored only as the SHA-1 hash Schedules Direct's API takes, encrypted at rest, and never sent
+  back to the browser.
+- A refused login disables the provider immediately and is **never retried**: Schedules Direct locks accounts
+  after repeated failed logins. Fix the password under Edit, then re-enable.
+- Guidearr identifies itself to Schedules Direct as Guidearr.

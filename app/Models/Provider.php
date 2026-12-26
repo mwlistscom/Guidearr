@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 class Provider extends Model
 {
-    public const TYPES = ['xtream', 'm3u', 'xmltv', 'manual'];
+    public const TYPES = ['xtream', 'm3u', 'xmltv', 'manual', 'schedulesdirect'];
 
     /**
      * last_status marker written when the cold-provider reaper disables a provider. It distinguishes

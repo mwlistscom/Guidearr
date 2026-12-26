@@ -300,7 +300,7 @@ class XmltvParser
      * The extras beyond the fixed columns, as compact JSON in the guide's `info` column (null when there
      * are none): c = every category, e = episode numbers by system, f = flags. Read back by guideInfo().
      */
-    private static function info(array $cats, array $eps, array $flags): ?string
+    public static function info(array $cats, array $eps, array $flags): ?string
     {
         $info = array_filter(['c' => count($cats) > 1 ? $cats : [], 'e' => $eps, 'f' => $flags]);
 

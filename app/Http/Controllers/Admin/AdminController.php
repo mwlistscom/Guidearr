@@ -6,10 +6,12 @@ use App\Models\Playlist;
 use App\Models\Provider;
 use App\Models\User;
 use App\Services\ReleaseCheck;
+use App\Support\SdAccess;
 use App\Support\Settings;
 use App\Support\ThreatFeed;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class AdminController extends Controller
@@ -109,6 +111,8 @@ class AdminController extends Controller
             'serveMaxIps'      => Settings::serveMaxIps(),
             'serveWindowHours' => Settings::serveWindowHours(),
             'workerLimit'      => Settings::workerLimit(),
+            'sdUserId'         => SdAccess::userId() ?? 0,
+            'sdUsers'          => User::whereNotNull('email_verified_at')->orderBy('email')->get(['id', 'email']),
             // threatFeedSlug() mints and stores a secret segment on first read, so the URL
             // is ready to copy on a fresh install with nothing to run.
             'threatFeedEnabled'     => Settings::threatFeedEnabled(),
@@ -134,6 +138,7 @@ class AdminController extends Controller
             // A single URL segment: no slashes, so it can't be pushed onto another route.
             'threat_feed_slug'     => ['sometimes', 'required', 'string', 'min:8', 'max:128', 'regex:/^[A-Za-z0-9._~-]+$/'],
             'threat_feed_min_hits' => ['sometimes', 'required', 'integer', 'min:1', 'max:10000'],
+            'schedules_direct_user_id' => ['sometimes', 'integer', 'min:0'],
         ], [
             'threat_feed_slug.regex' => 'The feed URL segment may contain only letters, numbers, dot, dash, underscore or tilde — no slashes or spaces.',
             'threat_feed_slug.min'   => 'The feed URL segment must be at least 8 characters, so it can\'t be guessed.',
@@ -158,7 +163,20 @@ class AdminController extends Controller
             Settings::set('threat_feed_min_hits', (int) $data['threat_feed_min_hits']);
         }
 
-        return redirect()->route('admin.config')->with('status', 'Configuration saved.');
+        $status = 'Configuration saved.';
+        // Only when that section was posted, so an older form can't switch Schedules Direct off.
+        if ($request->has('sd_section')) {
+            $sdUser = (int) ($data['schedules_direct_user_id'] ?? 0);
+            if ($sdUser > 0 && ! User::whereKey($sdUser)->exists()) {
+                return back()->withErrors(['schedules_direct_user_id' => 'No such user.'])->withInput();
+            }
+            if (($sdUser ?: null) !== SdAccess::userId()) {
+                $off = SdAccess::select($sdUser ?: null, Auth::id());
+                $status .= $off ? " Schedules Direct user changed; {$off} other Schedules Direct provider(s) disabled." : ' Schedules Direct user changed.';
+            }
+        }
+
+        return redirect()->route('admin.config')->with('status', $status);
     }
 
     /**

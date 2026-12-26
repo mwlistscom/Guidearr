@@ -100,6 +100,9 @@ return [
         'guide_max_bytes'  => (int) env('GUIDE_MAX_BYTES', 1288490188), // ~1.2 GB decompressed
         'guide_max_days'   => (int) env('GUIDE_MAX_DAYS', 14),
         'api_max_bytes'    => (int) env('FEED_API_MAX_BYTES', 134217728), // 128 MB
+        // Schedules Direct: days of listings fetched (1–14), and the most stations one account may pull.
+        'sd_days'          => (int) env('SD_DAYS', 7),
+        'sd_max_stations'  => (int) env('SD_MAX_STATIONS', 3000),
         'connect_timeout'  => (int) env('FEED_CONNECT_TIMEOUT', 30),   // seconds
         'timeout'          => (int) env('FEED_TIMEOUT', 1200),         // seconds (20 min) — absolute cap for a *progressing* transfer
         // Abort a STALLED transfer fast: if throughput stays below low_speed_limit

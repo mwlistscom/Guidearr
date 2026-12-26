@@ -52,6 +52,21 @@
     </div>
 
     <div class="card">
+        <h2>Schedules Direct</h2>
+        <p class="muted">Schedules Direct guide data is licensed to each member for personal use, and Guidearr is not yet an approved Schedules Direct client. Until it is, only the one user chosen here can add a Schedules Direct provider, refresh it, or have its guide served. Choosing someone else, or nobody, disables every other Schedules Direct provider and deletes its stored password.</p>
+        <input type="hidden" name="sd_section" value="1">
+        <label>Allowed user
+            @error('schedules_direct_user_id')<span class="err">{{ $message }}</span>@enderror
+            <select name="schedules_direct_user_id" class="fld">
+                <option value="0">Nobody (off)</option>
+                @foreach ($sdUsers as $u)
+                    <option value="{{ $u->id }}" @selected((int) old('schedules_direct_user_id', $sdUserId) === $u->id)>{{ $u->email }} (#{{ $u->id }})</option>
+                @endforeach
+            </select>
+        </label>
+    </div>
+
+    <div class="card">
         <h2>Threat feed</h2>
         <p class="muted">Publishes a plain-text list of IP addresses caught probing this install &mdash; scanners asking for <code>/.env</code>, <code>/wp-login.php</code> and the like &mdash; for a firewall to block at the edge. Point <strong>pfBlockerNG</strong> (or any tool that reads a URL list) at the address below as a custom IPv4 source. Hosts that have successfully pulled a playlist are never listed, and neither is private or reserved address space. A listed address stays listed for {{ (int) config('guidearr.threat_feed.window_days') }} days after its last attack, so blocking it does not take it off the list.</p>
 
