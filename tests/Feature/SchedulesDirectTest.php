@@ -423,14 +423,19 @@ class SchedulesDirectTest extends TestCase
         $this->playlist($me, $p);
         (new Importer($p))->run(fn () => null);
 
+        FeedQueue::query()->delete();
         $this->actingAs($me)->postJson("/providers/{$p->id}/matches", ['tvg_id' => 'CNN.us', 'mode' => 'none'])->assertOk();
+        $this->assertSame('queued', FeedQueue::where('provider_id', $p->id)->value('state'), 'a change queues a re-check at once');
         (new Importer($p))->run(fn () => null);
         (new Importer($p))->run(fn () => null);   // and still there after a second re-check
 
         $rows = array_column($this->guide($p), null, 'tvg_id');
         $this->assertSame('Provider CNN', $rows['CNN.us']['title'], '"own guide" kept through the re-check');
 
+        FeedQueue::query()->delete();
         $this->actingAs($me)->postJson("/providers/{$p->id}/matches", ['tvg_id' => 'CNN.us', 'mode' => 'auto'])->assertOk();
+        $this->assertSame('queued', FeedQueue::where('provider_id', $p->id)->value('state'), 'so does going back to automatic');
+        $this->assertSame(0, (int) (new ProviderStore($p->id))->pdo()->query("SELECT COUNT(*) FROM sd_map WHERE tvg_id = 'CNN.us' AND manual = 1")->fetchColumn());
         $this->actingAs($me)->postJson("/providers/{$p->id}/matches/settings", ['exclude_groups' => "US-NEWS\n"])->assertOk();
         (new Importer($p))->run(fn () => null);
         $rows = array_column($this->guide($p), null, 'tvg_id');

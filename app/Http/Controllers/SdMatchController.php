@@ -81,7 +81,7 @@ class SdMatchController extends Controller
         if ($data['mode'] === 'auto') {
             $db->prepare('DELETE FROM sd_map WHERE tvg_id = ? AND manual = 1')->execute([$data['tvg_id']]);
 
-            return response()->json(['ok' => true, 'message' => 'Back to automatic; applies on the next refresh or re-check.']);
+            return response()->json(['ok' => true, 'message' => 'Back to automatic. '.$this->queueRecheck($provider)]);
         }
         $sid = null;
         if ($data['mode'] === 'station') {
@@ -94,7 +94,23 @@ class SdMatchController extends Controller
             ON CONFLICT(tvg_id) DO UPDATE SET station_id = excluded.station_id, tier = \'manual\', score = NULL, manual = 1')
             ->execute([$data['tvg_id'], $sid]);
 
-        return response()->json(['ok' => true, 'message' => 'Saved; applies on the next refresh or re-check.']);
+        return response()->json(['ok' => true, 'message' => 'Saved. '.$this->queueRecheck($provider)]);
+    }
+
+    /**
+     * Apply a change straight away. A re-check outside the daily download window sends nothing to
+     * Schedules Direct (Importer::downloadDue()), and repeated clicks collapse into one queued run.
+     */
+    private function queueRecheck(Provider $provider): string
+    {
+        if (! $provider->enabled || (string) $provider->password === '') {
+            return 'It applies when the provider is next refreshed.';
+        }
+        $job = FeedQueue::enqueue($provider);
+
+        return $job->state === 'running'
+            ? 'A re-check is already running; this applies on the next one.'
+            : 'Re-checking now; reload in a minute to see the result.';
     }
 
     public function recheck(Provider $provider)
@@ -116,6 +132,6 @@ class SdMatchController extends Controller
         )))), 0, 200);
         Importer::setMeta($db, 'exclude_groups', implode("\n", $groups));
 
-        return response()->json(['ok' => true, 'message' => 'Saved; applies on the next refresh or re-check.']);
+        return response()->json(['ok' => true, 'message' => 'Saved. '.$this->queueRecheck($provider)]);
     }
 }

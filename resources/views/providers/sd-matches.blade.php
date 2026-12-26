@@ -83,7 +83,7 @@ window.SDM = (function () {
             const hay = `${r.name} ${r.group} ${r.tvg_id} ${st ? label(st) : ''}`.toLowerCase();
             if (q && !hay.includes(q)) continue;
             if (out.length >= 500) { out.push(`<tr><td colspan="5" class="muted">Showing the first 500 — filter to narrow.</td></tr>`); break; }
-            const how = r.tier === 'manual' ? (r.station_id ? 'manual' : 'manual: own guide') : (r.tier ? `${r.tier}${r.tier === 'review' ? ' ' + Number(r.score).toFixed(2) : ''}` : 'not matched');
+            const how = r.pending ? 'automatic: re-checking…' : (r.tier === 'manual' ? (r.station_id ? 'manual' : 'manual: own guide') : (r.tier ? `${r.tier}${r.tier === 'review' ? ' ' + Number(r.score).toFixed(2) : ''}` : 'not matched'));
             out.push(`<tr><td>${esc(r.name)}<div class="small muted">${esc(r.tvg_id)}${r.copies > 1 ? ' · ' + r.copies + ' copies' : ''}</div></td>
                 <td>${esc(r.group)}</td><td>${st ? esc(label(st)) : '<span class="t-none">—</span>'}</td><td class="t-${esc(k.split(' ')[0])}">${esc(how)}</td>
                 <td><input list="sdm-stations" data-tvg="${esc(r.tvg_id)}" placeholder="Search a station…" style="width:15rem">
@@ -104,13 +104,16 @@ window.SDM = (function () {
         $('sdm-msg').textContent = data.message || (ok ? 'Saved.' : 'Could not save.');
         if (ok) {
             const r = rows.find(x => x.tvg_id === tvg);
-            if (r && mode !== 'auto') { r.tier = 'manual'; r.station_id = station_id; r.score = null; }
+            if (r && mode === 'auto') { r.tier = null; r.station_id = null; r.score = null; r.pending = true; }
+            else if (r) { r.tier = 'manual'; r.station_id = station_id; r.score = null; r.pending = false; }
             render();
         }
     }
 
-    document.addEventListener('click', e => {
-        const b = e.target.closest('#sdm-rows button[data-act]');
+    // On the table itself, not document: returning to this page (wire:navigate) re-runs this script,
+    // and document-level listeners piled up, sending one request per visit for every click.
+    $('sdm-rows').addEventListener('click', e => {
+        const b = e.target.closest('button[data-act]');
         if (b) act(b.dataset.tvg, b.dataset.act, b.parentElement.querySelector('input'));
     });
     $('sdm-q').addEventListener('input', render);
