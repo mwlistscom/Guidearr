@@ -8,6 +8,7 @@ use App\Services\M3uGuideImporter;
 use App\Services\PlaylistChannels;
 use App\Services\ProviderStore;
 use App\Services\XmltvParser;
+use Carbon\CarbonInterface;
 use PDO;
 
 /**
@@ -116,7 +117,7 @@ class Importer
     }
 
     /** The next daily refresh time (app timezone, as feed:due uses). */
-    private function nextSlot(): \Carbon\CarbonInterface
+    private function nextSlot(): CarbonInterface
     {
         $slot = now()->setTime((int) ($this->provider->refresh_hour ?? 0), (int) ($this->provider->refresh_minute ?? 0), 0);
 

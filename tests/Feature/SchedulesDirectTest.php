@@ -13,6 +13,7 @@ use App\Services\SchedulesDirect\Importer;
 use App\Services\SchedulesDirect\Matcher;
 use App\Services\SchedulesDirect\SdAuthException;
 use App\Support\SdAccess;
+use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
@@ -269,7 +270,7 @@ class SchedulesDirectTest extends TestCase
     }
 
     /** One minute past the provider's next 02:00 refresh time. */
-    private function afterNextSlot(int $minutes = 1): \Carbon\CarbonInterface
+    private function afterNextSlot(int $minutes = 1): CarbonInterface
     {
         $slot = now()->setTime(2, 0, 0);
         if ($slot->lessThanOrEqualTo(now())) {
