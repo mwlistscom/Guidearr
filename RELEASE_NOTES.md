@@ -24,6 +24,11 @@ with channel counts, instead of free text:
 - Nothing ticked means **all groups** for a source, or **none excluded**.
 - A saved group the provider no longer has stays listed and flagged, so you can untick it.
 
+### User manual
+
+The documentation page (`/docs`) has a new **Combining guides** section. It also covers the richer guide
+fields (episode titles, New/Live flags and so on) and gzipped XMLTV URLs.
+
 ## Changed
 
 - A Combined guide also rebuilds when the provider it is built for finishes refreshing.

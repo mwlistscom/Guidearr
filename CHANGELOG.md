@@ -14,6 +14,8 @@ All notable changes to **Guidearr** since v1.18. Newest first.
   top of its editor. New Combined guides start with your first such provider. The guide covers all of that
   provider's channels, not only those in today's playlists, so channels added to a playlist later already have
   listings. Channels from other providers in playlists that use the guide are still included.
+- **User manual** (`/docs`): a new *Combining guides* section, plus the richer guide fields, gzipped XMLTV URLs
+  and the Combined guide provider type.
 - **Group checklists.** "Only these groups" (per source) and "Groups never matched" are now lists of the base
   provider's groups to tick, with channel counts, instead of free text. Nothing ticked means all groups (or
   none excluded). A saved group the provider no longer has stays listed and flagged, so it can be unticked.
