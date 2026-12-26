@@ -2,8 +2,36 @@
 
 All notable changes to **Guidearr** since v1.18. Newest first.
 
-> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43 and v1.23.44.
+> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44 and v1.23.45.
 > Intermediate entries (1.21.0–1.22.2, 1.22.4) were development iterations rolled into the next tagged release.
+
+---
+
+## v1.23.45 — Full programme details in the EPG · 2026-12-26
+
+**Added**
+- **The EPG now carries every programme field it stores**, not just title and description: episode title
+  (`sub-title`), original air date, every category, programme image, every episode number (`xmltv_ns`,
+  `onscreen`, `dd_progid`) and rating. Players such as Emby, Jellyfin and Plex use these for series recordings,
+  season/episode display, Sports/Movies/News filters, artwork and parental controls.
+- **New, Live, Premiere, Last chance and Previously shown flags** are read from XMLTV guides and served. "Record
+  new episodes only" and LIVE badges need them.
+
+**Changed**
+- Status markers some providers append to titles (`Inside Edition  ᴺᵉʷ`, `Bengals @ Colts ᴸᶦᵛᵉ`) are taken off
+  the title and become the matching flag, so players show their own badge instead of stray characters.
+- A served EPG is roughly half as large again as before (one real 400k-programme guide: 99 MB to 146 MB before
+  compression). Players that don't understand an element ignore it.
+
+**Fixed**
+- Control characters and invalid UTF-8 in provider guide text are dropped from the EPG instead of producing XML
+  that strict players reject. Programme images are only served when they are http(s) URLs.
+
+**Security**
+- No security changes in this release.
+
+No rebuild needed: `git pull` delivers it. Existing guides gain the new flags and extra categories on their next
+refresh; fields already stored (episode title, date, rating, one category, one episode number) are served at once.
 
 ---
 

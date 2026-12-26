@@ -27,8 +27,12 @@ class GuideFieldsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        foreach (glob(storage_path('app/playlists/*.sqlite')) ?: [] as $f) { @unlink($f); }
-        foreach (glob(storage_path('app/feeds/*.sqlite')) ?: [] as $f) { @unlink($f); }
+        foreach (glob(storage_path('app/playlists/*.sqlite')) ?: [] as $f) {
+            @unlink($f);
+        }
+        foreach (glob(storage_path('app/feeds/*.sqlite')) ?: [] as $f) {
+            @unlink($f);
+        }
         @unlink(storage_path('app/settings/app.json'));
     }
 
