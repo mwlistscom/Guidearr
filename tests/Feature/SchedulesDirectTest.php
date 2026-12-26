@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\FeedLog;
 use App\Models\FeedQueue;
 use App\Models\Playlist;
 use App\Models\Provider;
 use App\Models\User;
+use App\Services\M3uDownloader;
 use App\Services\PlaylistStore;
 use App\Services\ProviderStore;
 use App\Services\SchedulesDirect\Client;
@@ -356,6 +358,63 @@ class SchedulesDirectTest extends TestCase
         $this->assertCount(5, $this->calls, 'five login tests an hour, then refused without contacting Schedules Direct');
     }
 
+    private function m3uSource(User $u): Provider
+    {
+        $this->app->instance(M3uDownloader::class, new class extends M3uDownloader
+        {
+            public function __construct() {}
+
+            public function download(string $url, string $dest): object
+            {
+                $body = "#EXTM3U\n#EXTINF:-1 tvg-id=\"CNN.us\" group-title=\"US-NEWS\",US: CNN\nhttp://m/1.ts\n";
+                file_put_contents($dest, $body);
+
+                return (object) ['ok' => true, 'bytes' => strlen($body), 'error' => null];
+            }
+        });
+
+        return Provider::create(['user_id' => $u->id, 'name' => 'List', 'type' => 'm3u', 'url' => 'http://m/get.m3u', 'enabled' => true, 'refresh_hour' => 2]);
+    }
+
+    public function test_a_source_provider_refresh_rebuilds_the_schedules_direct_guide_that_falls_back_on_it(): void
+    {
+        $me = $this->user();
+        SdAccess::select($me->id);
+        $sd = $this->sdProvider($me);
+        $src = $this->m3uSource($me);
+        $pl = Playlist::create(['user_id' => $me->id, 'name' => 'PL', 'cipher' => 'sdKey654321', 'channel_start' => 100, 'enabled' => true, 'guide_provider_id' => $sd->id]);
+        $pl->providers()->sync([$src->id]);
+        FeedQueue::enqueue($src);
+
+        $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
+
+        $this->assertTrue(FeedLog::where('provider_id', $src->id)->where('message', 'like', 'Rebuilding the Schedules Direct guide%')->exists());
+        $this->assertTrue(FeedQueue::where('provider_id', $sd->id)->exists(), 'the Schedules Direct guide was queued for a rebuild');
+    }
+
+    public function test_an_unrelated_or_disallowed_source_queues_no_rebuild(): void
+    {
+        $me = $this->user();
+        SdAccess::select($me->id);
+        $sd = $this->sdProvider($me);
+        $src = $this->m3uSource($me);
+        $pl = Playlist::create(['user_id' => $me->id, 'name' => 'PL', 'cipher' => 'sdKey654321', 'channel_start' => 100, 'enabled' => true, 'guide_provider_id' => null]);
+        $pl->providers()->sync([$src->id]);
+        // Another playlist does use the guide, but not this source.
+        Playlist::create(['user_id' => $me->id, 'name' => 'PL2', 'cipher' => 'sdKey111111', 'channel_start' => 100, 'enabled' => true, 'guide_provider_id' => $sd->id]);
+        FeedQueue::enqueue($src);
+        $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
+        $this->assertFalse(FeedLog::where('provider_id', $sd->id)->exists(), 'no playlist uses both');
+
+        $pl->forceFill(['guide_provider_id' => $sd->id])->save();
+        SdAccess::select(null);
+        $sd->fresh()->forceFill(['enabled' => true])->save();   // even if somehow re-enabled
+        FeedQueue::enqueue($src);
+        $this->artisan('feed:work', ['--drain' => true])->assertSuccessful();
+        $this->assertFalse(FeedLog::where('provider_id', $sd->id)->exists(), 'not while Schedules Direct is off for this user');
+        $this->assertSame([], $this->calls);
+    }
+
     public function test_a_manual_choice_survives_a_re_check_and_excluded_groups_are_never_matched(): void
     {
         $me = $this->user();
@@ -364,14 +423,19 @@ class SchedulesDirectTest extends TestCase
         $this->playlist($me, $p);
         (new Importer($p))->run(fn () => null);
 
+        FeedQueue::query()->delete();
         $this->actingAs($me)->postJson("/providers/{$p->id}/matches", ['tvg_id' => 'CNN.us', 'mode' => 'none'])->assertOk();
+        $this->assertSame('queued', FeedQueue::where('provider_id', $p->id)->value('state'), 'a change queues a re-check at once');
         (new Importer($p))->run(fn () => null);
         (new Importer($p))->run(fn () => null);   // and still there after a second re-check
 
         $rows = array_column($this->guide($p), null, 'tvg_id');
         $this->assertSame('Provider CNN', $rows['CNN.us']['title'], '"own guide" kept through the re-check');
 
+        FeedQueue::query()->delete();
         $this->actingAs($me)->postJson("/providers/{$p->id}/matches", ['tvg_id' => 'CNN.us', 'mode' => 'auto'])->assertOk();
+        $this->assertSame('queued', FeedQueue::where('provider_id', $p->id)->value('state'), 'so does going back to automatic');
+        $this->assertSame(0, (int) (new ProviderStore($p->id))->pdo()->query("SELECT COUNT(*) FROM sd_map WHERE tvg_id = 'CNN.us' AND manual = 1")->fetchColumn());
         $this->actingAs($me)->postJson("/providers/{$p->id}/matches/settings", ['exclude_groups' => "US-NEWS\n"])->assertOk();
         (new Importer($p))->run(fn () => null);
         $rows = array_column($this->guide($p), null, 'tvg_id');

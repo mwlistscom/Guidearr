@@ -2,10 +2,31 @@
 
 All notable changes to **Guidearr** since v1.18. Newest first.
 
-> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44, v1.23.45, v1.23.46 and v1.23.47.
+> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44, v1.23.45, v1.23.46, v1.23.47 and v1.23.48.
 > Intermediate entries (1.21.0–1.22.2, 1.22.4) were development iterations rolled into the next tagged release.
 
 ---
+
+## v1.23.48 — Schedules Direct: fresher fallback listings, matches page fixes · 2026-12-26
+
+**Added**
+- **A Schedules Direct guide is rebuilt whenever a provider it falls back on finishes refreshing.** Channels
+  without a Schedules Direct match copy their listings from their own provider. Before, a provider that
+  refreshed after the Schedules Direct guide's nightly run left the guide a day behind. The rebuild uses stored
+  Schedules Direct data, so it sends no request to Schedules Direct.
+
+**Changed**
+- Changing a match (Set, Own guide, Auto) or the excluded groups on the matches page now queues a re-check at
+  once, so the guide reflects it within a minute without a separate click. Repeated changes collapse into one
+  run.
+
+**Fixed**
+- **Auto** looked as if it did nothing: the row kept showing its manual choice until the page was reloaded.
+- Returning to the matches page without a full reload added another click handler each time, so one click sent
+  the same change several times.
+
+**Security**
+- Nothing.
 
 ## v1.23.47 — Schedules Direct: one download a day · 2026-12-26
 
