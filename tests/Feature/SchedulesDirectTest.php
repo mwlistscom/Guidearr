@@ -189,6 +189,39 @@ class SchedulesDirectTest extends TestCase
         $this->assertStringContainsString('<tv>', $this->epg(), 'an empty guide, not an error');
     }
 
+    public function test_the_pages_render_for_the_chosen_user_only(): void
+    {
+        $me = $this->user();
+        $other = $this->user();
+        SdAccess::select($me->id);
+        $p = $this->sdProvider($me);
+        $this->playlist($me, $p);
+        (new Importer($p))->run(fn () => null);
+
+        $this->actingAs($me)->get("/providers/{$p->id}/matches")->assertOk()->assertSee('Schedules Direct matches');
+        $this->actingAs($me)->getJson("/providers/{$p->id}/matches/data")->assertOk()
+            ->assertJsonPath('rows.0.tvg_id', 'CNN.us')->assertJsonPath('rows.0.station_id', '10142');
+        $this->actingAs($me)->get('/providers')->assertOk()->assertSee('value="schedulesdirect"', false);
+        $this->actingAs($other)->get("/providers/{$p->id}/matches")->assertForbidden();
+        $this->actingAs($other)->get('/providers')->assertOk()->assertDontSee('value="schedulesdirect"', false);
+    }
+
+    public function test_the_admin_chooses_the_user_on_the_configuration_page(): void
+    {
+        $admin = $this->user();
+        $admin->forceFill(['is_admin' => true, 'status' => 'active', 'must_change_password' => false])->save();
+        $me = $this->user();
+        $prefix = config('guidearr.admin.path', 'admin');
+
+        $this->actingAs($admin)->get("/{$prefix}/config")->assertOk()->assertSee('name="schedules_direct_user_id"', false);
+        $this->actingAs($admin)->put(route('admin.settings.update'), ['sd_section' => 1, 'schedules_direct_user_id' => $me->id])->assertRedirect();
+        $this->assertSame($me->id, SdAccess::userId());
+        $this->actingAs($admin)->put(route('admin.settings.update'), ['worker_limit' => 2])->assertRedirect();
+        $this->assertSame($me->id, SdAccess::userId(), 'a post without the section leaves it alone');
+        $this->actingAs($admin)->put(route('admin.settings.update'), ['sd_section' => 1, 'schedules_direct_user_id' => 0])->assertRedirect();
+        $this->assertNull(SdAccess::userId());
+    }
+
     // ---------------------------------------------------------------- importer
 
     public function test_matched_channels_get_schedules_direct_and_the_rest_keep_their_own_guide(): void
