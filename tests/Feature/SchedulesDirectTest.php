@@ -8,11 +8,13 @@ use App\Models\Provider;
 use App\Models\User;
 use App\Services\PlaylistStore;
 use App\Services\ProviderStore;
+use App\Services\SchedulesDirect\Client;
 use App\Services\SchedulesDirect\Importer;
 use App\Services\SchedulesDirect\Matcher;
 use App\Services\SchedulesDirect\SdAuthException;
 use App\Support\SdAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
 
 /**
@@ -34,8 +36,12 @@ class SchedulesDirectTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        foreach (glob(storage_path('app/playlists/*.sqlite')) ?: [] as $f) { @unlink($f); }
-        foreach (glob(storage_path('app/feeds/*.sqlite')) ?: [] as $f) { @unlink($f); }
+        foreach (glob(storage_path('app/playlists/*.sqlite')) ?: [] as $f) {
+            @unlink($f);
+        }
+        foreach (glob(storage_path('app/feeds/*.sqlite')) ?: [] as $f) {
+            @unlink($f);
+        }
         @unlink(storage_path('app/settings/app.json'));
         $this->app->instance('sd.transport', fn ($m, $path, $body, $token) => $this->fake($m, $path, $body));
     }
@@ -86,7 +92,10 @@ class SchedulesDirectTest extends TestCase
         $s->commit();
         $s->begin();
         $o = $s->nextGroupOrder();
-        foreach (['US-NEWS', 'US-LOCALS'] as $g) { $s->upsertGroup($g, $o, 'v1'); $o += 10; }
+        foreach (['US-NEWS', 'US-LOCALS'] as $g) {
+            $s->upsertGroup($g, $o, 'v1');
+            $o += 10;
+        }
         $s->commit();
         $s->guideReloadBegin();
         $s->guideChannel('Local.us', 'Local', '');
@@ -101,6 +110,14 @@ class SchedulesDirectTest extends TestCase
         (new PlaylistStore($pl->id))->seedFromProvider($src->id, new ProviderStore($src->id));
 
         return $pl;
+    }
+
+    private function epg(): string
+    {
+        $r = $this->get('/epg?key=sdKey123456');
+        $r->assertOk();
+
+        return $r->baseResponse instanceof StreamedResponse ? $r->streamedContent() : (string) $r->getContent();
     }
 
     private function guide(Provider $p): array
@@ -166,9 +183,10 @@ class SchedulesDirectTest extends TestCase
         $this->playlist($me, $p);
         (new Importer($p))->run(fn () => null);
 
-        $this->assertStringContainsString('CNN Newsroom', $this->get('/epg?key=sdKey123456')->streamedContent());
+        $this->assertStringContainsString('CNN Newsroom', $this->epg());
         SdAccess::select(null);
-        $this->assertStringNotContainsString('CNN Newsroom', $this->get('/epg?key=sdKey123456')->getContent());
+        $this->assertStringNotContainsString('CNN Newsroom', $this->epg());
+        $this->assertStringContainsString('<tv>', $this->epg(), 'an empty guide, not an error');
     }
 
     // ---------------------------------------------------------------- importer
@@ -225,6 +243,7 @@ class SchedulesDirectTest extends TestCase
 
         $this->actingAs($me)->postJson("/providers/{$p->id}/matches", ['tvg_id' => 'CNN.us', 'mode' => 'none'])->assertOk();
         (new Importer($p))->run(fn () => null);
+        (new Importer($p))->run(fn () => null);   // and still there after a second re-check
 
         $rows = array_column($this->guide($p), null, 'tvg_id');
         $this->assertSame('Provider CNN', $rows['CNN.us']['title'], '"own guide" kept through the re-check');
@@ -255,7 +274,7 @@ class SchedulesDirectTest extends TestCase
     {
         $this->refuseLogin = true;
         $this->expectException(SdAuthException::class);
-        (new \App\Services\SchedulesDirect\Client('me', sha1('x')))->login();
+        (new Client('me', sha1('x')))->login();
     }
 
     // ---------------------------------------------------------------- matcher

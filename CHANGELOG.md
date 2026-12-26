@@ -2,10 +2,40 @@
 
 All notable changes to **Guidearr** since v1.18. Newest first.
 
-> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44 and v1.23.45.
+> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44, v1.23.45 and v1.23.46.
 > Intermediate entries (1.21.0–1.22.2, 1.22.4) were development iterations rolled into the next tagged release.
 
 ---
+
+## v1.23.46 — Schedules Direct guides (one user, admin-chosen) · 2026-12-26
+
+**Added**
+- **Schedules Direct provider type.** A Schedules Direct member adds their account (username and password) as a
+  provider and sets it as a playlist's guide. Guidearr matches the playlist's channels to the stations in the
+  account's lineups and serves Schedules Direct listings for them, with episode titles, seasons and episodes,
+  genres, original air dates, ratings and New/Live/Premiere/Previously-shown flags. Channels it can't match keep
+  their own provider's guide, so nothing the playlist had is lost.
+- **Admin → Configuration → Schedules Direct:** the one user allowed to use it. Guidearr is not yet an approved
+  Schedules Direct client, so it is off until an admin chooses someone, and only one user at a time.
+- **Matches page** (open the Schedules Direct provider): every channel with the station it got and how (callsign,
+  exact name, or close name to review). Pin a station, keep a channel on its own guide, or put it back to
+  automatic; manual choices are never overwritten. Groups can be excluded from matching (local channels, say).
+  **Re-check matches** runs it on demand; it also runs on every refresh.
+
+**Changed**
+- Only changed data is downloaded: lineups when Schedules Direct reports them modified, schedules for the
+  station-days whose checksum changed, and programmes that are new or changed. Requests are batched (50 stations,
+  500 programmes) and capped (`SD_DAYS`, default 7, at most 14; `SD_MAX_STATIONS`, default 3000).
+
+**Fixed**
+- Nothing.
+
+**Security**
+- The password is kept only as the SHA-1 hash Schedules Direct's API takes, encrypted at rest, and never sent
+  back to the browser. A refused login disables the provider at once and is never retried, because Schedules
+  Direct locks accounts after repeated failures. Guidearr identifies itself honestly as Guidearr.
+- Choosing a different Schedules Direct user (or nobody) disables every other user's Schedules Direct provider
+  and deletes its stored password; their playlists stop serving Schedules Direct listings straight away.
 
 ## v1.23.45 — Full programme details in the EPG · 2026-12-26
 
