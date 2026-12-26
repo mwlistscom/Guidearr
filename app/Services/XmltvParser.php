@@ -28,6 +28,18 @@ class XmltvParser
     /** Bytes kept per text field (a description longer than this is cut). */
     public const MAX_TEXT = 65536;
 
+    /** Categories, and episode-num systems, kept per programme. */
+    public const MAX_LIST = 8;
+
+    /** Programme flag elements kept (present = set; previously-shown keeps its start date). */
+    private const FLAGS = ['new' => 1, 'live' => 1, 'premiere' => 1, 'last-chance' => 1, 'previously-shown' => 1];
+
+    /**
+     * Status markers some providers append to titles ("Inside Edition  ᴺᵉʷ"), mapped to the flag they
+     * stand for. They come off the title and become real flags, so players show their own badge.
+     */
+    private const TITLE_MARKERS = ['ᴺᵉʷ' => 'new', 'ᴸᶦᵛᵉ' => 'live', 'ᴸᴵⱽᴱ' => 'live', 'ᴺᴱᵂ' => 'new'];
+
     /**
      * @param  callable  $onChannel  fn(array{tvg_id,display_name,icon})
      * @param  callable  $onProgramme  fn(array{tvg_id,start,stop,timeshift,title,sub_title,desc,category,episode_num,icon,year,rating,info})
@@ -141,15 +153,17 @@ class XmltvParser
     /**
      * Read the element under the cursor to its end, one node at a time, keeping its attributes,
      * the direct text of each child (first non-empty one per name, at most MAX_TEXT bytes), the
-     * first <icon src> and the first <rating><value>. Returns null when the element holds more than
-     * MAX_NODES nodes; the cursor is past the element either way.
+     * first <icon src> and the first <rating><value>, every <category> (up to MAX_LIST), every
+     * <episode-num> by system (up to MAX_LIST), and the presence of the flag elements. Returns null
+     * when the element holds more than MAX_NODES nodes; the cursor is past the element either way.
      *
      * @param  list<string>  $attrNames
-     * @return array{attrs: array<string,string>, text: array<string,string>, icon: string, rating: string}|null
+     * @return array{attrs: array<string,string>, text: array<string,string>, icon: string, rating: string,
+     *               cats: list<string>, eps: array<string,string>, flags: array<string,string>}|null
      */
     private static function readElement(XMLReader $r, array $attrNames): ?array
     {
-        $out = ['attrs' => [], 'text' => [], 'icon' => '', 'rating' => ''];
+        $out = ['attrs' => [], 'text' => [], 'icon' => '', 'rating' => '', 'cats' => [], 'eps' => [], 'flags' => []];
         foreach ($attrNames as $a) {
             $out['attrs'][$a] = (string) $r->getAttribute($a);
         }
@@ -160,6 +174,7 @@ class XmltvParser
         $depth = $r->depth;
         $nodes = 0;
         $child = null;      // name of the child element whose text is being collected
+        $childSystem = '';  // its system="" attribute (episode-num)
         $buf = '';
         $inValue = false;   // inside <rating><value>
         $ratingBuf = '';
@@ -180,7 +195,14 @@ class XmltvParser
                     if ($name === 'icon' && $out['icon'] === '') {
                         $out['icon'] = trim((string) $r->getAttribute('src'));
                     }
-                    $child = ($r->isEmptyElement || isset($out['text'][$name])) ? null : $name;
+                    if (isset(self::FLAGS[$name])) {
+                        $out['flags'][$name] = $name === 'previously-shown'
+                            ? substr(preg_replace('/\D/', '', (string) $r->getAttribute('start')), 0, 14)
+                            : '1';
+                    }
+                    $multi = $name === 'category' || $name === 'episode-num';
+                    $child = ($r->isEmptyElement || (! $multi && isset($out['text'][$name]))) ? null : $name;
+                    $childSystem = $name === 'episode-num' ? substr(trim((string) $r->getAttribute('system')), 0, 32) : '';
                     $buf = '';
                     $ratingBuf = '';
                 } elseif ($rel === 2 && $child === 'rating' && $r->localName === 'value') {
@@ -200,7 +222,13 @@ class XmltvParser
                             $out['rating'] = $ratingBuf;
                         }
                     } elseif (trim($buf) !== '') {
-                        $out['text'][$child] = $buf;
+                        $out['text'][$child] ??= $buf;
+                        $v = trim($buf);
+                        if ($child === 'category' && count($out['cats']) < self::MAX_LIST && ! in_array($v, $out['cats'], true)) {
+                            $out['cats'][] = substr($v, 0, 128);
+                        } elseif ($child === 'episode-num' && count($out['eps']) < self::MAX_LIST) {
+                            $out['eps'][$childSystem] ??= substr($v, 0, 64);
+                        }
                     }
                     $child = null;
                 } elseif ($rel === 2) {
@@ -239,13 +267,24 @@ class XmltvParser
         }
 
         $t = $e['text'];
+        $title = trim($t['title'] ?? '');
+        $flags = $e['flags'];
+        do {
+            $before = $title;
+            foreach (self::TITLE_MARKERS as $mark => $flag) {
+                if (str_ends_with($title, $mark)) {
+                    $title = rtrim(substr($title, 0, -strlen($mark)));
+                    $flags[$flag] ??= '1';
+                }
+            }
+        } while ($title !== $before && $title !== '');
 
         return [
             'tvg_id' => substr(trim($e['attrs']['channel'] ?? ''), 0, 125),
             'start' => self::ts($startRaw),
             'stop' => self::ts($stopRaw),
             'timeshift' => $timeshift,
-            'title' => substr(trim($t['title'] ?? ''), 0, 512),
+            'title' => substr($title, 0, 512),
             'sub_title' => substr(trim($t['sub-title'] ?? ''), 0, 512),
             'desc' => $t['desc'] ?? '',
             'category' => substr(trim($t['category'] ?? ''), 0, 128),
@@ -253,7 +292,31 @@ class XmltvParser
             'icon' => $e['icon'],
             'year' => substr(trim($t['date'] ?? ''), 0, 8),
             'rating' => substr(trim($e['rating']), 0, 32),
-            'info' => null,
+            'info' => self::info($e['cats'], $e['eps'], $flags),
+        ];
+    }
+
+    /**
+     * The extras beyond the fixed columns, as compact JSON in the guide's `info` column (null when there
+     * are none): c = every category, e = episode numbers by system, f = flags. Read back by guideInfo().
+     */
+    private static function info(array $cats, array $eps, array $flags): ?string
+    {
+        $info = array_filter(['c' => count($cats) > 1 ? $cats : [], 'e' => $eps, 'f' => $flags]);
+
+        return $info ? json_encode($info, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) : null;
+    }
+
+    /** @return array{c: list<string>, e: array<string,string>, f: array<string,string>} decoded `info`, tolerant of junk */
+    public static function guideInfo(?string $json): array
+    {
+        $d = $json ? json_decode($json, true) : null;
+        $d = is_array($d) ? $d : [];
+
+        return [
+            'c' => array_values(array_filter((array) ($d['c'] ?? []), 'is_string')),
+            'e' => array_filter((array) ($d['e'] ?? []), 'is_string'),
+            'f' => array_filter((array) ($d['f'] ?? []), 'is_string'),
         ];
     }
 
