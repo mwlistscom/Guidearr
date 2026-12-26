@@ -13,6 +13,9 @@
     .sdm th { background:#1c1d21; position:sticky; top:0; }
     .sdm .t-callsign, .sdm .t-exact { color:#6ee7b7; } .sdm .t-review { color:#fbbf24; } .sdm .t-manual { color:#93c5fd; } .sdm .t-none { color:#778; }
     .sdm .stat { background:rgba(255,255,255,.06); border-radius:.4rem; padding:.3rem .6rem; }
+    .sdm .stat[data-show] { cursor:pointer; border:1px solid transparent; }
+    .sdm .stat[data-show]:hover { border-color:rgba(255,255,255,.25); }
+    .sdm .stat.on { border-color:#f47521; }
     .sdm .small { font-size:.72rem; }
 </style>
 <div class="sdm">
@@ -70,8 +73,10 @@ window.SDM = (function () {
         const q = $('sdm-q').value.trim().toLowerCase(), show = $('sdm-show').value;
         const count = { matched: 0, review: 0, manual: 0, none: 0 };
         rows.forEach(r => { const k = !r.tier ? 'none' : (r.tier === 'manual' ? 'manual' : (r.tier === 'review' ? 'review' : 'matched')); count[k]++; if (k === 'review') count.matched++; });
-        $('sdm-stats').innerHTML = `<span class="stat">${rows.length} guide IDs</span><span class="stat t-exact">${count.matched} matched</span>`
-            + `<span class="stat t-review">${count.review} need review</span><span class="stat t-manual">${count.manual} manual</span><span class="stat t-none">${count.none} not matched</span>`;
+        // Each block filters the list below (click again, or "guide IDs", for all).
+        const stat = (key, cls, text) => `<span class="stat ${cls}${show === key ? ' on' : ''}" data-show="${key}" title="Show only these">${text}</span>`;
+        $('sdm-stats').innerHTML = stat('all', '', `${rows.length} guide IDs`) + stat('matched', 't-exact', `${count.matched} matched`)
+            + stat('review', 't-review', `${count.review} need review`) + stat('manual', 't-manual', `${count.manual} manual`) + stat('none', 't-none', `${count.none} not matched`);
         const out = [];
         for (const r of rows) {
             const st = r.station_id ? stations[r.station_id] : null;
@@ -115,6 +120,11 @@ window.SDM = (function () {
     $('sdm-rows').addEventListener('click', e => {
         const b = e.target.closest('button[data-act]');
         if (b) act(b.dataset.tvg, b.dataset.act, b.parentElement.querySelector('input'));
+    });
+    $('sdm-stats').addEventListener('click', e => {
+        const s = e.target.closest('[data-show]'); if (!s) return;
+        $('sdm-show').value = $('sdm-show').value === s.dataset.show ? 'all' : s.dataset.show;
+        render();
     });
     $('sdm-q').addEventListener('input', render);
     $('sdm-show').addEventListener('change', render);

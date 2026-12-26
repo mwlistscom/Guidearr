@@ -4,8 +4,8 @@ namespace App\Services\SchedulesDirect;
 
 use App\Models\FeedQueue;
 use App\Models\Playlist;
-use App\Services\CombinedGuide\Builder;
 use App\Models\Provider;
+use App\Services\CombinedGuide\Builder;
 use App\Services\M3uGuideImporter;
 use App\Services\PlaylistChannels;
 use App\Services\ProviderStore;

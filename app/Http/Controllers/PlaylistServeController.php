@@ -4,11 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Playlist;
 use App\Models\Provider;
+use App\Services\CombinedGuide\Builder as CombinedBuilder;
 use App\Services\PlaylistChannels;
 use App\Services\PlaylistStore;
 use App\Services\ProviderStore;
 use App\Services\XmltvParser;
-use App\Services\CombinedGuide\Builder as CombinedBuilder;
 use App\Support\SdAccess;
 use App\Support\Settings;
 use Illuminate\Http\Request;

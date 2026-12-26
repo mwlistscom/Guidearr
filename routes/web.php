@@ -3,10 +3,10 @@
 use App\Http\Controllers\Auth\OAuthController;
 use App\Http\Controllers\Auth\VerifyEmailCodeController;
 use App\Http\Controllers\BrandingController;
+use App\Http\Controllers\CombinedGuideController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\PlaylistController;
 use App\Http\Controllers\PlaylistServeController;
-use App\Http\Controllers\CombinedGuideController;
 use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\SdMatchController;
 use App\Support\Settings;

@@ -15,6 +15,9 @@
     .cge .t-callsign, .cge .t-exact, .cge .t-id { color:#6ee7b7; } .cge .t-name { color:#a7f3d0; } .cge .t-review { color:#fbbf24; }
     .cge .t-manual { color:#93c5fd; } .cge .t-none { color:#778; }
     .cge .stat { background:rgba(255,255,255,.06); border-radius:.4rem; padding:.3rem .6rem; }
+    .cge .stat[data-show] { cursor:pointer; border:1px solid transparent; }
+    .cge .stat[data-show]:hover { border-color:rgba(255,255,255,.25); }
+    .cge .stat.on { border-color:#f47521; }
     .cge .small { font-size:.72rem; }
 </style>
 <div class="cge">
@@ -57,7 +60,7 @@
     const csrf = () => document.querySelector('meta[name=csrf-token]')?.content || '';
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-    let rows = [], sources = [], candidates = [], options = {}, byLabel = {};
+    let rows = [], sources = [], candidates = [], options = {}, byLabel = {}, showKey = 'all';
 
     async function J(url, method = 'GET', body = null) {
         try {
@@ -128,15 +131,20 @@
     $('cge-recheck').addEventListener('click', async () => { const { ok, data } = await J(base + '/recheck', 'POST'); say(ok, data, 'Queued.'); });
 
     function render() {
-        const q = $('cge-q').value.trim().toLowerCase(), show = $('cge-show').value;
+        const q = $('cge-q').value.trim().toLowerCase(), show = showKey;
         const per = {}; let review = 0, manual = 0, own = 0;
         rows.forEach(r => {
             if (r.tier === 'manual') manual++;
             if (r.tier === 'review') review++;
             if (r.src) per[srcName(r.src)] = (per[srcName(r.src)] || 0) + 1; else own++;
         });
-        $('cge-stats').innerHTML = `<span class="stat">${rows.length} guide IDs</span>` + Object.entries(per).map(([n, c]) => `<span class="stat t-exact">${esc(n)} ${c}</span>`).join('')
-            + `<span class="stat t-none">own guide ${own}</span><span class="stat t-review">${review} need review</span><span class="stat t-manual">${manual} manual</span>`;
+        // Each block filters the list below (click again, or "guide IDs", for all).
+        const stat = (key, cls, text) => `<span class="stat ${cls}${show === key ? ' on' : ''}" data-show="${esc(key)}" title="Show only these">${text}</span>`;
+        const perSrc = {};
+        rows.forEach(r => { if (r.src) perSrc[r.src] = (perSrc[r.src] || 0) + 1; });
+        $('cge-stats').innerHTML = stat('all', '', `${rows.length} guide IDs`)
+            + Object.entries(perSrc).map(([id, c]) => stat('src:' + id, 't-exact', `${esc(srcName(+id))} ${c}`)).join('')
+            + stat('none', 't-none', `own guide ${own}`) + stat('review', 't-review', `${review} need review`) + stat('manual', 't-manual', `${manual} manual`);
         const srcOpts = sources.filter(s => options[s.id]).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
         const out = [];
         for (const r of rows) {
@@ -144,6 +152,7 @@
             if (show === 'review' && r.tier !== 'review') continue;
             if (show === 'manual' && r.tier !== 'manual') continue;
             if (show === 'none' && r.src) continue;
+            if (show.startsWith('src:') && r.src !== +show.slice(4)) continue;
             const label = r.src ? `${srcName(r.src)}: ${(options[r.src] || {})[r.ref] || r.ref}` : '';
             if (q && !`${r.name} ${r.group} ${r.tvg_id} ${label}`.toLowerCase().includes(q)) continue;
             if (out.length >= 500) { out.push('<tr><td colspan="5" class="muted">Showing the first 500 — filter to narrow.</td></tr>'); break; }
@@ -182,8 +191,14 @@
         else if (r) Object.assign(r, { tier: 'manual', src, ref, score: null, pending: false });
         render();
     });
+    $('cge-stats').addEventListener('click', e => {
+        const s = e.target.closest('[data-show]'); if (!s) return;
+        showKey = showKey === s.dataset.show ? 'all' : s.dataset.show;
+        $('cge-show').value = [...$('cge-show').options].some(o => o.value === showKey) ? showKey : 'all';
+        render();
+    });
     $('cge-q').addEventListener('input', render);
-    $('cge-show').addEventListener('change', render);
+    $('cge-show').addEventListener('change', () => { showKey = $('cge-show').value; render(); });
     load();
 })();
 </script>

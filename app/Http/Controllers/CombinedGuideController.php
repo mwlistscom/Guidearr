@@ -9,6 +9,7 @@ use App\Services\ProviderStore;
 use App\Services\SchedulesDirect\Importer as SdImporter;
 use App\Support\SdAccess;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use PDO;
 
@@ -30,7 +31,7 @@ class CombinedGuideController extends Controller
     }
 
     /** Providers this user may use as sources. */
-    private function candidates(): \Illuminate\Support\Collection
+    private function candidates(): Collection
     {
         return Provider::where('user_id', Auth::id())->whereIn('type', Builder::SOURCE_TYPES)->orderBy('name')->get()
             ->filter(fn (Provider $p) => $p->type !== 'schedulesdirect' || SdAccess::allows($p->user_id))->values();
