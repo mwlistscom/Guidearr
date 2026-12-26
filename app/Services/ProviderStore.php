@@ -426,7 +426,8 @@ class ProviderStore
         foreach (array_chunk($tvgIds, 500) as $chunk) {
             $in = implode(',', array_fill(0, count($chunk), '?'));
             $st = $this->db->prepare(
-                "SELECT tvg_id, start, stop, title, descr FROM guide WHERE tvg_id IN ($in) AND stop >= ? ORDER BY tvg_id, start"
+                "SELECT tvg_id, start, stop, title, sub_title, descr, category, episode_num, icon, year, rating, info
+                 FROM guide WHERE tvg_id IN ($in) AND stop >= ? ORDER BY tvg_id, start"
             );
             $st->execute([...$chunk, $fromTs]);
             while ($r = $st->fetch(PDO::FETCH_ASSOC)) { $cb($r); }

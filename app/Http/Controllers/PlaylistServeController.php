@@ -6,6 +6,7 @@ use App\Models\Playlist;
 use App\Models\Provider;
 use App\Services\PlaylistStore;
 use App\Services\ProviderStore;
+use App\Services\XmltvParser;
 use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -153,10 +154,7 @@ class PlaylistServeController extends Controller
                 $w->writeAttribute('start', gmdate('YmdHis', (int) $p['start']).' +0000');
                 $w->writeAttribute('stop', gmdate('YmdHis', (int) $p['stop']).' +0000');
                 $w->writeAttribute('channel', (string) $p['tvg_id']);
-                $w->writeElement('title', $title);
-                if (strlen((string) $p['descr']) > 1) {
-                    $w->writeElement('desc', (string) $p['descr']);
-                }
+                self::writeProgrammeBody($w, $title, $p);
                 $w->endElement();
                 $w->flush();
             });
@@ -324,6 +322,77 @@ class PlaylistServeController extends Controller
      * Stripped silently rather than dropping the channel: the name is cosmetic, and a player
      * showing one oddly-named channel is a better outcome than one silently missing.
      */
+    /**
+     * Everything inside <programme>, in the order the XMLTV DTD gives: title, sub-title, desc, date,
+     * category, icon, episode-num, previously-shown, premiere, last-chance, new, rating; then live,
+     * which the DTD lacks but Emby, Jellyfin and Channels read. Players ignore what they don't know.
+     * Guide text is provider-supplied: XMLWriter escapes it, and xmlText() drops what XML forbids.
+     */
+    public static function writeProgrammeBody(\XMLWriter $w, string $title, array $p): void
+    {
+        $info = XmltvParser::guideInfo($p['info'] ?? null);
+        $w->writeElement('title', self::xmlText($title));
+        foreach (['sub_title' => 'sub-title', 'descr' => 'desc'] as $col => $tag) {
+            if (strlen((string) ($p[$col] ?? '')) > 1) {
+                $w->writeElement($tag, self::xmlText((string) $p[$col]));
+            }
+        }
+        if (preg_match('/^\d{4,8}$/', (string) ($p['year'] ?? ''))) {
+            $w->writeElement('date', (string) $p['year']);
+        }
+        $cats = $info['c'] ?: array_filter([(string) ($p['category'] ?? '')]);
+        foreach ($cats as $c) {
+            $w->writeElement('category', self::xmlText($c));
+        }
+        if (preg_match('#^https?://#i', (string) ($p['icon'] ?? ''))) {
+            $w->startElement('icon');
+            $w->writeAttribute('src', self::xmlText((string) $p['icon']));
+            $w->endElement();
+        }
+        $eps = $info['e'];
+        if (! $eps && (string) ($p['episode_num'] ?? '') !== '') {
+            $e = (string) $p['episode_num'];
+            $eps = [preg_match('#^\s*\d*\s*(/\s*\d+\s*)?\.\s*\d*\s*(/\s*\d+\s*)?\.#', $e) ? 'xmltv_ns' : 'onscreen' => $e];
+        }
+        foreach ($eps as $system => $value) {
+            $w->startElement('episode-num');
+            if ($system !== '') {
+                $w->writeAttribute('system', self::xmlText((string) $system));
+            }
+            $w->text(self::xmlText((string) $value));
+            $w->endElement();
+        }
+        $f = $info['f'];
+        if (isset($f['previously-shown'])) {
+            $w->startElement('previously-shown');
+            if (preg_match('/^\d{8,14}$/', $f['previously-shown'])) {
+                $w->writeAttribute('start', $f['previously-shown']);
+            }
+            $w->endElement();
+        }
+        foreach (['premiere', 'last-chance', 'new'] as $flag) {
+            if (isset($f[$flag])) {
+                $w->writeElement($flag);
+            }
+        }
+        if ((string) ($p['rating'] ?? '') !== '') {
+            $w->startElement('rating');
+            $w->writeElement('value', self::xmlText((string) $p['rating']));
+            $w->endElement();
+        }
+        if (isset($f['live'])) {
+            $w->writeElement('live');
+        }
+    }
+
+    /** Text that is valid in XML 1.0: valid UTF-8, no C0 controls other than tab and newline. */
+    private static function xmlText(string $v): string
+    {
+        $v = mb_convert_encoding($v, 'UTF-8', 'UTF-8');
+
+        return (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/u', '', $v);
+    }
+
     private function clean($v): string
     {
         // Every C0 control plus DEL — \r and \n are the injection, the rest have no business in
