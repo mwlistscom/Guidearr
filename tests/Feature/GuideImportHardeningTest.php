@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\ProviderValidator;
 use App\Services\XmltvParser;
 use App\Support\GuideFile;
 use Tests\TestCase;
@@ -172,5 +173,29 @@ XML;
         $this->assertSame('http://img/p.jpg', $p['icon']);
         $this->assertSame('2026', $p['year']);
         $this->assertSame('TV-PG', $p['rating']);
+    }
+
+    public function test_xtream_login_check_stops_reading_an_oversized_answer(): void
+    {
+        // A real server, because Http::fake() never runs Guzzle's progress callback.
+        $router = "{$this->dir}/router.php";
+        file_put_contents($router, '<?php header("Content-Type: application/json"); '
+            .'echo \'{"user_info":{"auth":1,"pad":"\'; for ($i = 0; $i < 80; $i++) { echo str_repeat("a", 65536); flush(); } echo \'"}}\';');
+        $port = random_int(20000, 40000);
+        $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:{$port}", $router], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        try {
+            for ($i = 0; $i < 50 && ! @fsockopen('127.0.0.1', $port); $i++) {
+                usleep(100000);
+            }
+            config(['guidearr.outbound.allow_private' => true]);
+
+            $r = (new ProviderValidator())->validate('xtream', "http://127.0.0.1:{$port}", 'u', 'p');
+        } finally {
+            proc_terminate($server);
+            proc_close($server);
+        }
+
+        $this->assertFalse($r['ok']);
+        $this->assertStringContainsString('oversized', $r['message']);
     }
 }

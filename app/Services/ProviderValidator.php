@@ -8,6 +8,9 @@ use Throwable;
 
 class ProviderValidator
 {
+    /** Most bytes accepted from an Xtream login (player_api.php) answer. */
+    public const LOGIN_MAX_BYTES = 1048576;
+
     /** Bytes to sniff from the head of an m3u/xmltv source. */
     private const SNIFF_BYTES = 16384;
 
@@ -131,7 +134,44 @@ class ProviderValidator
         $base = rtrim(preg_replace('#/+$#', '', $url), '/');
         $api  = $base . '/player_api.php';
 
-        $resp = Http::timeout(15)
+        try {
+            $resp = $this->xtreamLogin($api, $username, $password);
+        } catch (\LengthException $e) {
+            return $this->result(false, $e->getMessage());
+        }
+
+        $parsed = self::parseXtream($resp->body());
+
+        if (! $parsed['ok']) {
+            return $this->result(false, 'Xtream authentication failed (no valid user_info.auth in response).');
+        }
+
+        $msg = 'Xtream login OK' . ($parsed['status'] ? " — account {$parsed['status']}." : '.');
+
+        return $this->result(true, $msg, $parsed['timeshift'], strlen($resp->body()));
+    }
+
+    /**
+     * The login answer is a few KB of JSON. It is buffered inside a web request, so a panel that
+     * streams far more is cut off at LOGIN_MAX_BYTES rather than filling PHP's memory and /tmp.
+     */
+    private function xtreamLogin(string $api, string $username, string $password): \Illuminate\Http\Client\Response
+    {
+        try {
+            return $this->xtreamRequest($api, $username, $password);
+        } catch (\Throwable $e) {
+            for ($x = $e; $x !== null; $x = $x->getPrevious()) {
+                if ($x instanceof \LengthException) {
+                    throw $x;
+                }
+            }
+            throw $e;
+        }
+    }
+
+    private function xtreamRequest(string $api, string $username, string $password): \Illuminate\Http\Client\Response
+    {
+        return Http::timeout(15)
             ->withHeaders(['User-Agent' => 'Guidearr/1.0'])
             // Guzzle follows redirects itself, so the hop check rides on its callback: an
             // Xtream server answering with "302 http://127.0.0.1/" is otherwise a way past
@@ -144,18 +184,13 @@ class ProviderValidator
                 'on_redirect' => function ($request, $response, $uri) {
                     OutboundUrl::assertAllowed((string) $uri);
                 },
-            ]])
+            ],
+            'progress' => function ($dlTotal, $dlNow) {
+                if ($dlNow > self::LOGIN_MAX_BYTES || $dlTotal > self::LOGIN_MAX_BYTES) {
+                    throw new \LengthException('The Xtream server sent an oversized login response (over 1 MB); this is not a normal panel.');
+                }
+            }])
             ->get($api, ['username' => $username, 'password' => $password]);
-
-        $parsed = self::parseXtream($resp->body());
-
-        if (! $parsed['ok']) {
-            return $this->result(false, 'Xtream authentication failed (no valid user_info.auth in response).');
-        }
-
-        $msg = 'Xtream login OK' . ($parsed['status'] ? " — account {$parsed['status']}." : '.');
-
-        return $this->result(true, $msg, $parsed['timeshift'], strlen($resp->body()));
     }
 
     /**
