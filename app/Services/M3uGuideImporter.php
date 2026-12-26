@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Provider;
+use App\Support\GuideFile;
 
 /**
  * Downloads an m3u provider's separate XMLTV/EPG URL and loads it into the
@@ -47,12 +48,14 @@ class M3uGuideImporter
         $xmlPath = ProviderStore::xmltvPath($provider->id);
         @unlink($xmlPath);
 
-        // Transparently decompress .xml.gz (static gzipped files curl won't auto-inflate).
-        if (self::isGzip($dl)) {
-            if (! self::gunzipFile($dl, $xmlPath)) {
+        // Transparently decompress .xml.gz (static gzipped files curl won't auto-inflate), with a
+        // cap on the output: the download was capped as it arrived, but a small gzip can expand
+        // into far more than the disk holds.
+        if (GuideFile::isGzip($dl)) {
+            if ($why = GuideFile::inflate($dl, $xmlPath)) {
                 @unlink($dl);
                 @unlink($xmlPath);
-                $log('EPG looked gzipped but could not be decompressed — skipping guide.');
+                $log("EPG file {$why} — keeping channels and the stored guide, skipping this one.");
 
                 return ['skipped' => 'gunzip failed'];
             }
@@ -73,14 +76,18 @@ class M3uGuideImporter
         $minStop = now()->timestamp - 6 * 3600; // keep programmes ending within the last 6h or later
 
         $store->guideReloadBegin();
-        XmltvParser::stream(
+        $parsed = XmltvParser::stream(
             $xmlPath,
             fn (array $c) => $store->guideChannel($c['tvg_id'], $c['display_name'], $c['icon']),
             fn (array $p) => $store->guideProgramme($p),
             $minStop,
+            self::horizon(),
         );
         $guide = $store->guideReloadCommit();
         @unlink($xmlPath);
+        if ($parsed['skipped'] > 0) {
+            $log("Skipped {$parsed['skipped']} oversized guide entries (more than ".XmltvParser::MAX_NODES.' XML nodes each).');
+        }
 
         if ($provider->enhance_guide) {
             $enh = $store->enhanceGuideFromChannelNames();
@@ -102,32 +109,9 @@ class M3uGuideImporter
         return $guide;
     }
 
-    private static function isGzip(string $path): bool
+    /** Latest programme start kept: guide_max_days ahead. */
+    public static function horizon(): int
     {
-        $h = @fopen($path, 'rb');
-        if (! $h) { return false; }
-        $magic = (string) fread($h, 2);
-        fclose($h);
-
-        return strlen($magic) === 2 && ord($magic[0]) === 0x1f && ord($magic[1]) === 0x8b;
-    }
-
-    /** Streamed gunzip (never holds the whole file in memory). */
-    private static function gunzipFile(string $src, string $dst): bool
-    {
-        $in = @gzopen($src, 'rb');
-        if (! $in) { return false; }
-        $out = @fopen($dst, 'wb');
-        if (! $out) { gzclose($in); return false; }
-        while (! gzeof($in)) {
-            $buf = gzread($in, 1 << 20);
-            if ($buf === false) { break; }
-            fwrite($out, $buf);
-        }
-        gzclose($in);
-        fclose($out);
-        @chmod($dst, 0666);
-
-        return true;
+        return now()->timestamp + max(1, (int) config('guidearr.feed.guide_max_days', 14)) * 86400;
     }
 }

@@ -11,6 +11,11 @@ services:
   app:
     build: .
     restart: unless-stopped
+    # A ceiling on this container's memory. PHP stops a script at memory_limit (256M), but libxml,
+    # SQLite and the image tools allocate outside that limit, and they process user-supplied
+    # files. Past this ceiling the kernel kills a process in this container, which then restarts,
+    # instead of the whole host running out of memory and hanging. Raise it in .env if needed.
+    mem_limit: ${APP_MEM_LIMIT:-1536m}
     volumes: [ "./:/var/www/html" ]
     depends_on:
       db:
@@ -75,6 +80,8 @@ services:
     user: www-data
     working_dir: /var/www/html
     command: php artisan feed:supervise --sleep=15
+    # Runs up to the Worker Limit of imports at once, each up to PHP's 256M plus libxml and SQLite.
+    mem_limit: ${WORKER_MEM_LIMIT:-1536m}
     volumes: [ "./:/var/www/html" ]
     depends_on:
       db:
@@ -85,6 +92,7 @@ services:
     user: www-data
     working_dir: /var/www/html
     command: php artisan schedule:work
+    mem_limit: ${SCHEDULER_MEM_LIMIT:-1g}
     volumes: [ "./:/var/www/html" ]
     depends_on:
       db:
