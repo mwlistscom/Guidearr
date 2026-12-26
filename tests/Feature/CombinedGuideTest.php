@@ -190,6 +190,10 @@ class CombinedGuideTest extends TestCase
         $this->actingAs($me)->postJson("/providers/{$cg->id}/combined/base", ['provider_id' => $samsung->id])->assertStatus(422);
         $this->actingAs($me)->postJson("/providers/{$cg->id}/combined/base", ['provider_id' => $theirs->id])->assertStatus(422);
         $this->actingAs($me)->postJson("/providers/{$cg->id}/combined/base", ['provider_id' => $grey->id])->assertOk();
+
+        // Even planted directly, another user's provider is never read.
+        Builder::setMeta($db, 'base_provider_id', (string) $theirs->id);
+        $this->assertNotContains('X.us', array_column(Builder::targets($cg)['channels'], 'tvg_id'));
     }
 
     // ---------------------------------------------------------------- matching and building
