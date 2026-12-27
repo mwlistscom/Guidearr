@@ -93,7 +93,7 @@
             <li>Click a provider row to browse what came in: its channels and groups. For an <strong>XMLTV</strong> provider, you'll see the <strong>guide</strong> instead — channels on the left, that channel's programmes on the right.</li>
         </ol>
         <div class="note">Refreshes also run automatically on the schedule you set. If a source fails repeatedly it's disabled so it doesn't keep retrying — re-enable it after fixing the URL or credentials.</div>
-        <div class="note"><strong>Free, public sources</strong> (a playlist or guide URL with no username, password or token in it, such as iptv-org lists) are downloaded at most once every 12 hours, and that download is shared by everyone who uses the same URL. A refresh in between reuses it, and the update log says how old it is. This keeps free services from being asked for the same file over and over. Sources with credentials are always downloaded fresh.</div>
+        <div class="note"><strong>Free, public sources</strong> (any playlist or guide URL that can be fetched without a login: no username, password or token in it) are downloaded at most once every 12 hours, and that download is shared by everyone who uses the same URL. A refresh in between reuses it, and the update log says how old it is. This keeps free services from being asked for the same file over and over. Sources with credentials are always downloaded fresh.</div>
     </section>
 
     <section id="create">
@@ -166,7 +166,7 @@
         <h2><span class="num">7</span> Combining guides</h2>
         <p>A <strong>Combined guide</strong> builds one guide for a playlist from several sources. Each channel takes its listings from the first source that matches it, and anything no source matches keeps its own provider's guide, so you never end up with less than you had.</p>
         <ol>
-            <li>Add each extra guide you want as an <strong>XMLTV</strong> provider and refresh it. Free guides for streaming services (Samsung TV Plus, Pluto TV, Roku and others) work well.</li>
+            <li>Add each extra guide you want as an <strong>XMLTV</strong> provider and refresh it. Free guides published for streaming services work well.</li>
             <li>Add a provider of type <strong>Combined guide</strong>. You need an Xtream, M3U or manual provider first: a Combined guide is built <em>for</em> one of them.</li>
             <li>Click the Combined guide row to open its editor, and check <strong>Built for provider</strong> at the top. The guide covers all of that provider's channels.</li>
             <li>Under <strong>Sources</strong>, add your XMLTV providers and put them in order. The first source that matches a channel wins.</li>
