@@ -1,40 +1,23 @@
-# v1.23.50 — Combined guide: built for one provider, group checklists
+# v1.23.51 — Guide rebuilds requested mid-build are no longer lost
 
-> **No rebuild needed.** `git pull` is enough; no containers need recreating.
+> **Run `php artisan migrate` after pulling** (`docker compose exec app php artisan migrate --force`). It adds
+> one column to `feed_queue`. No image rebuild or container recreate is needed. Without the migration
+> nothing breaks; the fix just stays off until you run it.
 
 ---
 
-## Added
-
-### Built for one provider
-
-A Combined guide is now built for **one of your channel providers** (M3U, Xtream or manual), chosen with
-**Built for provider** at the top of its editor. New Combined guides start with your first such provider.
-
-- The guide covers **all** of that provider's channels, not just those in your playlists today, so channels
-  you add to a playlist later already have listings.
-- Channels from other providers in playlists that use the guide are still included.
-- The group lists below come from that provider.
-
-### Group checklists
-
-**Only these groups** (per source) and **Groups never matched** are now checklists of the provider's groups,
-with channel counts, instead of free text:
-
-- Nothing ticked means **all groups** for a source, or **none excluded**.
-- A saved group the provider no longer has stays listed and flagged, so you can untick it.
-
-### User manual
-
-The documentation page (`/docs`) has a new **Combining guides** section. It also covers the richer guide
-fields (episode titles, New/Live flags and so on) and gzipped XMLTV URLs.
-
-## Changed
-
-- A Combined guide also rebuilds when the provider it is built for finishes refreshing.
-- Adding a Combined guide needs an M3U, Xtream or manual provider. A Guide XML provider supplies no channels
-  to build for.
-
 ## Fixed
 
-Blank or mistyped group names in a source's group list could silently match nothing.
+### Combined and Schedules Direct guides no longer miss new data
+
+A Combined or Schedules Direct guide rebuilds when one of its sources finishes refreshing. If that happened
+**while the guide was already building**, the request was dropped, because a run in progress is never
+restarted. The guide then went without the new listings until the next night's refresh.
+
+The request is now remembered, and the guide builds once more as soon as the current run ends:
+
+- Several requests during one run make **one** extra build.
+- Nothing extra runs after a **failed** run (its retry rebuilds anyway) or for a provider **disabled** in the
+  meantime.
+- **M3U, Xtream and Guide XML providers are unchanged.** A second click during their download still never
+  starts a second download, so providers are never fetched twice.

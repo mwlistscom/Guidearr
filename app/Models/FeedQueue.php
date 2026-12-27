@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class FeedQueue extends Model
@@ -99,7 +100,7 @@ class FeedQueue extends Model
     {
         static $has = null;
 
-        return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('feed_queue', 'rerun');
+        return $has ??= Schema::hasColumn('feed_queue', 'rerun');
     }
 
     /**
@@ -141,20 +142,20 @@ class FeedQueue extends Model
         $msgid = static::newMsgid();
 
         $values = [
-                'msgid'     => $msgid,
-                'user_id'   => $provider->user_id,
-                'type'      => $provider->type,
-                'state'     => 'queued',
-                'processor' => null,
-                'dstart'    => null,
-                'dstop'     => null,
-                'elapsed'   => 0,
-                'hour'      => $provider->refresh_hour ?? 0,
-                'error'     => 0,
-                'attempts'  => 0,
-                // An explicit enqueue — the scheduler's turn, or an operator pressing Run — is a
-                // fresh start, so it clears any backoff a previous failure left behind.
-                'retry_after' => null,
+            'msgid'     => $msgid,
+            'user_id'   => $provider->user_id,
+            'type'      => $provider->type,
+            'state'     => 'queued',
+            'processor' => null,
+            'dstart'    => null,
+            'dstop'     => null,
+            'elapsed'   => 0,
+            'hour'      => $provider->refresh_hour ?? 0,
+            'error'     => 0,
+            'attempts'  => 0,
+            // An explicit enqueue — the scheduler's turn, or an operator pressing Run — is a
+            // fresh start, so it clears any backoff a previous failure left behind.
+            'retry_after' => null,
         ];
         if (self::hasRerunColumn()) {
             $values['rerun'] = false;
