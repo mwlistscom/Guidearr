@@ -182,6 +182,9 @@ class FeedWork extends Command
             }
         } catch (Throwable $e) {
             $this->failJob($job, $provider, 'Worker error: '.$e->getMessage());
+        } finally {
+            // A rebuild requested while this run was in progress (FeedQueue::RERUN_TYPES) runs now.
+            FeedQueue::runAgainIfRequested($job->id, $provider);
         }
     }
 

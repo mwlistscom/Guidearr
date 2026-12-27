@@ -15,8 +15,15 @@ class FeedQueue extends Model
 
     protected $fillable = [
         'msgid', 'user_id', 'provider_id', 'type', 'state', 'processor',
-        'dstart', 'dstop', 'elapsed', 'hour', 'error', 'attempts', 'retry_after',
+        'dstart', 'dstop', 'elapsed', 'hour', 'error', 'attempts', 'retry_after', 'rerun',
     ];
+
+    /**
+     * Types that rebuild from data already stored (no download of their own), so a request that
+     * arrives mid-run is remembered and run once the current run ends. Never a downloading type:
+     * a second click must not mean a second download from an IPTV provider.
+     */
+    public const RERUN_TYPES = ['combined', 'schedulesdirect'];
 
     protected function casts(): array
     {
@@ -65,6 +72,14 @@ class FeedQueue extends Model
         return DB::transaction(function () use ($provider) {
             $existing = static::where('provider_id', $provider->id)->lockForUpdate()->first();
             if ($existing && $existing->isInFlight()) {
+                if (in_array($provider->type, self::RERUN_TYPES, true) && self::hasRerunColumn()) {
+                    if (! $existing->rerun) {
+                        $existing->forceFill(['rerun' => true])->save();
+                        $existing->log('info', 'Rebuild requested during this run — it will run again as soon as this one finishes.');
+                    }
+
+                    return $existing;
+                }
                 $existing->log('info', 'Refresh requested while this run is in progress — not starting a second one.');
 
                 return $existing;
@@ -79,6 +94,37 @@ class FeedQueue extends Model
      * credential migration (dstart null, so its age is taken from updated_at). A 'running' row
      * older than the orphan window is a dead worker's leftover, and re-queueing it is allowed.
      */
+    /** The column arrives with a migration admins run by hand; until then, behave as before. */
+    public static function hasRerunColumn(): bool
+    {
+        static $has = null;
+
+        return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('feed_queue', 'rerun');
+    }
+
+    /**
+     * After a run ends: if a rebuild was requested meanwhile, queue it now. A run that failed and
+     * is waiting to retry will rebuild anyway, and one that was removed is not revived.
+     */
+    public static function runAgainIfRequested(int $jobId, Provider $provider): bool
+    {
+        if (! self::hasRerunColumn()) {
+            return false;
+        }
+        $job = static::find($jobId);
+        if (! $job || ! $job->rerun) {
+            return false;
+        }
+        $job->forceFill(['rerun' => false])->save();
+        if ($job->state !== 'done' || ! Provider::whereKey($provider->id)->value('enabled')) {
+            return false;
+        }
+        $next = static::enqueue($provider->fresh());
+        $next->log('info', 'Running again: a rebuild was requested while the previous run was in progress.');
+
+        return true;
+    }
+
     public function isInFlight(): bool
     {
         if ($this->state !== 'running') {
@@ -94,9 +140,7 @@ class FeedQueue extends Model
     {
         $msgid = static::newMsgid();
 
-        $job = static::updateOrCreate(
-            ['provider_id' => $provider->id],
-            [
+        $values = [
                 'msgid'     => $msgid,
                 'user_id'   => $provider->user_id,
                 'type'      => $provider->type,
@@ -111,8 +155,11 @@ class FeedQueue extends Model
                 // An explicit enqueue — the scheduler's turn, or an operator pressing Run — is a
                 // fresh start, so it clears any backoff a previous failure left behind.
                 'retry_after' => null,
-            ]
-        );
+        ];
+        if (self::hasRerunColumn()) {
+            $values['rerun'] = false;
+        }
+        $job = static::updateOrCreate(['provider_id' => $provider->id], $values);
 
         FeedLog::write($job->msgid, $provider->id, $provider->user_id, 'info', 'Queued for processing.');
 
