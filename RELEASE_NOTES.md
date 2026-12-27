@@ -1,23 +1,32 @@
-# v1.23.51 — Guide rebuilds requested mid-build are no longer lost
+# v1.23.52 — Free sources are downloaded once and shared
 
-> **Run `php artisan migrate` after pulling** (`docker compose exec app php artisan migrate --force`). It adds
-> one column to `feed_queue`. No image rebuild or container recreate is needed. Without the migration
-> nothing breaks; the fix just stays off until you run it.
+> **No rebuild, migration or recreate needed.** `git pull` is enough.
 
 ---
 
-## Fixed
+## Added
 
-### Combined and Schedules Direct guides no longer miss new data
+### Shared downloads of public URLs
 
-A Combined or Schedules Direct guide rebuilds when one of its sources finishes refreshing. If that happened
-**while the guide was already building**, the request was dropped, because a run in progress is never
-restarted. The guide then went without the new listings until the next night's refresh.
+Free playlists and guides (iptv-org lists, i.mjh.nz guides, xmltvfr and the like) are often added by many
+users. Until now every refresh downloaded its own copy, so a popular free source was asked for the same file
+many times a day from your server.
 
-The request is now remembered, and the guide builds once more as soon as the current run ends:
+Now a **public URL** is downloaded **at most once every 12 hours**, and every provider using the same URL
+in that window gets a copy of that download, whoever owns it. That includes a manual **Refresh**; the update
+log says how old the copy is.
 
-- Several requests during one run make **one** extra build.
-- Nothing extra runs after a **failed** run (its retry rebuilds anyway) or for a provider **disabled** in the
-  meantime.
-- **M3U, Xtream and Guide XML providers are unchanged.** A second click during their download still never
-  starts a second download, so providers are never fetched twice.
+- **Public** means an M3U, M3U EPG or Guide XML URL with no credentials in it: no `user:pass@`, no
+  `username`, `password`, `token` or `key`-style query values, and not an Xtream `get.php`/`xmltv.php`
+  endpoint. Those are always downloaded fresh, as before.
+- Each provider still loads the copy into its own store, so playlists, channel ids, URL changes and deletion
+  work exactly as before.
+- Two refreshes of the same URL at the same moment make one download. A failed download is never shared:
+  the next refresh tries again.
+- `FEED_SHARED_HOURS` in `.env` changes the window; `0` turns sharing off. Old copies are removed by the
+  hourly `feed:purge`.
+
+The cache is keyed on the exact URL, so a user only ever receives the content of a URL they entered
+themselves.
+
+The user manual (`/docs`) has a short note on this.
