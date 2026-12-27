@@ -93,6 +93,7 @@
             <li>Click a provider row to browse what came in: its channels and groups. For an <strong>XMLTV</strong> provider, you'll see the <strong>guide</strong> instead — channels on the left, that channel's programmes on the right.</li>
         </ol>
         <div class="note">Refreshes also run automatically on the schedule you set. If a source fails repeatedly it's disabled so it doesn't keep retrying — re-enable it after fixing the URL or credentials.</div>
+        <div class="note"><strong>Free, public sources</strong> (a playlist or guide URL with no username, password or token in it, such as iptv-org lists) are downloaded at most once every 12 hours, and that download is shared by everyone who uses the same URL. A refresh in between reuses it, and the update log says how old it is. This keeps free services from being asked for the same file over and over. Sources with credentials are always downloaded fresh.</div>
     </section>
 
     <section id="create">

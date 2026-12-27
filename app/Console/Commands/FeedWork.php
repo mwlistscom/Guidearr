@@ -16,6 +16,7 @@ use App\Services\SchedulesDirect\Importer as SdImporter;
 use App\Services\SchedulesDirect\SdAuthException;
 use App\Services\XtreamImporter;
 use App\Support\SdAccess;
+use App\Support\SharedDownload;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -205,13 +206,13 @@ class FeedWork extends Command
         // there from 2026-08-31 to 2026-12-12). A worker killed outright still can't run this;
         // feed:purge sweeps those (FeedPurge::sweepStaleDownloads).
         try {
-            $res = $downloader->download($provider->url, $tmp);
+            $res = SharedDownload::fetch($downloader, $provider->url, $tmp);
             if (! $res->ok) {
                 $this->failJob($job, $provider, 'Download failed: '.$res->error);
 
                 return;
             }
-            $job->log('info', number_format($res->bytes).' bytes downloaded; parsing.');
+            $job->log('info', SharedDownload::describe($res).' Parsing.');
 
             $handle = @fopen($tmp, 'r');
             if (! $handle) {

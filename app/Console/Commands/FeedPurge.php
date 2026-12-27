@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\FeedLog;
 use App\Models\PurgeJob;
+use App\Support\SharedDownload;
 use Illuminate\Console\Command;
 
 class FeedPurge extends Command
@@ -74,6 +75,12 @@ class FeedPurge extends Command
             if ($swept) {
                 $this->line("feed:purge: removed {$swept} stale M3U download(s).");
             }
+        }
+
+        // Shared downloads of public URLs past any possible reuse (SharedDownload).
+        $sharedSwept = SharedDownload::sweep(max(24, 2 * SharedDownload::hours()));
+        if ($sharedSwept) {
+            $this->line("feed:purge: removed {$sharedSwept} old shared download file(s).");
         }
 
         return self::SUCCESS;

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Provider;
 use App\Support\GuideFile;
+use App\Support\SharedDownload;
 
 /**
  * Downloads an m3u provider's separate XMLTV/EPG URL and loads it into the
@@ -36,14 +37,14 @@ class M3uGuideImporter
         $dl = "{$dir}/epg_{$provider->id}_{$version}.dl";
 
         $log('Downloading EPG guide…');
-        $res = (new M3uDownloader())->download($url, $dl);
+        $res = SharedDownload::fetch(app(M3uDownloader::class), $url, $dl);
         if (! $res->ok) {
             @unlink($dl);
             $log('EPG download failed: ' . $res->error . ' — keeping channels, skipping guide.');
 
             return ['skipped' => 'download failed'];
         }
-        $log(number_format($res->bytes) . ' bytes downloaded.');
+        $log(SharedDownload::describe($res));
 
         $xmlPath = ProviderStore::xmltvPath($provider->id);
         @unlink($xmlPath);

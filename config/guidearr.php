@@ -93,6 +93,9 @@ return [
     // Background feed downloader limits (all overridable via .env).
     'feed' => [
         'max_bytes'        => (int) env('FEED_MAX_BYTES', 1288490188), // ~1.2 GB hard cap
+        // A public URL (no credentials in it) is downloaded at most once per this many hours and the
+        // download shared by every provider using it (App\Support\SharedDownload). 0 = off.
+        'shared_hours'     => (int) env('FEED_SHARED_HOURS', 12),
         // Guide URLs are user-supplied, so every size below is a ceiling an attacker can push
         // against. A compressed guide may not expand past guide_max_bytes (a gzip "bomb" would
         // otherwise fill the disk); programmes more than guide_max_days ahead are not stored; an
