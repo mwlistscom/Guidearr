@@ -86,6 +86,7 @@ class FeedQueueRerunTest extends TestCase
         $job->forceFill(['state' => 'queued', 'error' => 1, 'retry_after' => now()->addMinute()])->save();   // failJob's retry
         $this->assertFalse(FeedQueue::runAgainIfRequested($job->id, $cg));
         $this->assertNotNull($job->fresh()->retry_after, 'its backoff is left alone');
+        $this->assertFalse((bool) $job->fresh()->rerun, 'the request is used up, not left to fire after a later run');
 
         $job = $this->running($cg);
         FeedQueue::enqueue($cg);
