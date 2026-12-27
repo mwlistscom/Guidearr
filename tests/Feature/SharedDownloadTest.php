@@ -155,6 +155,10 @@ class SharedDownloadTest extends TestCase
         config(['guidearr.feed.shared_hours' => 0]);
         $this->refresh($a);
         $this->assertCount(2, $this->calls, '0 = every refresh downloads');
+        $this->assertFileDoesNotExist(SharedDownload::dir().'/'.hash('sha256', $url).'.part');
+        $c = $this->m3u('https://xmltvfr.fr/xmltv/xmltv.xml', 'xmltv');
+        $this->refresh($c);
+        $this->assertFileDoesNotExist(SharedDownload::dir().'/'.hash('sha256', 'https://xmltvfr.fr/xmltv/xmltv.xml').'.dl', 'off: nothing is kept');
     }
 
     public function test_a_cache_file_for_another_url_is_never_used(): void
