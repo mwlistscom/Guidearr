@@ -51,6 +51,8 @@ class SharedDownloadTest extends TestCase
     {
         $this->calls[] = $url;
         if ($this->fail) {
+            file_put_contents($dest, '#EXTM3U');   // like the real one: a partial file is left behind
+
             return (object) ['ok' => false, 'bytes' => 0, 'error' => 'HTTP 503', 'file' => $dest];
         }
         file_put_contents($dest, $this->body);
@@ -133,6 +135,7 @@ class SharedDownloadTest extends TestCase
         $b = $this->m3u($url);
         $this->refresh($b);
         $this->assertCount(2, $this->calls, 'the next refresh tries again');
+        $this->assertSame([], glob(SharedDownload::dir().'/*.part') ?: [], 'the partial file is removed');
         $this->assertSame(1, (new ProviderStore($b->id))->counts()['channels']);
     }
 
@@ -147,17 +150,34 @@ class SharedDownloadTest extends TestCase
         $this->assertCount(1, $this->calls);
         $this->assertSame(1, (new ProviderStore($b->id))->guideCounts()['programmes']);
 
+        $this->travel(1)->minutes();
+        $this->freezeSecond();
         config(['guidearr.feed.shared_hours' => 0]);
         $this->refresh($a);
         $this->assertCount(2, $this->calls, '0 = every refresh downloads');
+    }
+
+    public function test_a_cache_file_for_another_url_is_never_used(): void
+    {
+        $url = 'https://iptv-org.github.io/iptv/index.m3u';
+        $dir = SharedDownload::dir();
+        @mkdir($dir, 0775, true);
+        $key = hash('sha256', $url);
+        file_put_contents("{$dir}/{$key}.dl", 'someone else');
+        file_put_contents("{$dir}/{$key}.json", json_encode(['url' => 'https://other.example/x.m3u', 'fetched_at' => now()->getTimestamp()]));
+        $p = $this->m3u($url);
+        $this->refresh($p);
+        $this->assertSame([$url], $this->calls);
+        $this->assertSame(1, (new ProviderStore($p->id))->counts()['channels']);
     }
 
     public function test_old_shared_downloads_are_swept(): void
     {
         $this->refresh($this->m3u('https://iptv-org.github.io/iptv/index.m3u'));
         $this->assertCount(1, glob(SharedDownload::dir().'/*.dl'));
+        $this->travel(13)->hours();
         $this->artisan('feed:purge')->assertSuccessful();
-        $this->assertCount(1, glob(SharedDownload::dir().'/*.dl'), 'still reusable: kept');
+        $this->assertCount(1, glob(SharedDownload::dir().'/*.dl'), 'kept for a while past reuse');
 
         foreach (glob(SharedDownload::dir().'/*') as $f) {
             touch($f, now()->subHours(25)->getTimestamp());
