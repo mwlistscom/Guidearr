@@ -2,10 +2,34 @@
 
 All notable changes to **Guidearr** since v1.18. Newest first.
 
-> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44, v1.23.45, v1.23.46, v1.23.47, v1.23.48, v1.23.49, v1.23.50, v1.23.51 and v1.23.52.
+> **Tagged public releases:** v1.20.0, v1.22.3, v1.22.5, v1.22.6, v1.22.7, v1.22.8, v1.22.9, v1.22.10, v1.22.11, v1.22.12, v1.22.13, v1.22.14, v1.23.0, v1.23.1, v1.23.2, v1.23.3, v1.23.4, v1.23.5, v1.23.6, v1.23.7, v1.23.8, v1.23.9, v1.23.10, v1.23.11, v1.23.12, v1.23.13, v1.23.14, v1.23.15, v1.23.16, v1.23.17, v1.23.18, v1.23.19, v1.23.20, v1.23.21, v1.23.22, v1.23.23, v1.23.24, v1.23.25, v1.23.26, v1.23.27, v1.23.28, v1.23.29, v1.23.30, v1.23.31, v1.23.32, v1.23.33, v1.23.34, v1.23.35, v1.23.36, v1.23.37, v1.23.38, v1.23.39, v1.23.40, v1.23.41, v1.23.42, v1.23.43, v1.23.44, v1.23.45, v1.23.46, v1.23.47, v1.23.48, v1.23.49, v1.23.50, v1.23.51, v1.23.52 and v1.23.53.
 > Intermediate entries (1.21.0–1.22.2, 1.22.4) were development iterations rolled into the next tagged release.
 
 ---
+
+## v1.23.53 — Security updates: Livewire, email validation, passkeys, Alpine · 2026-12-31
+
+**Added**
+- Nothing.
+
+**Changed**
+- Also updated: league/commonmark 2.13.2, nesbot/carbon 3.17.0 and nette/utils 4.1.7. Their advisories are
+  low or medium denial-of-service bugs.
+
+**Fixed**
+- Nothing.
+
+**Security**
+- **Needs a rebuild:** `git pull && docker compose up -d --build`.
+- **Livewire 4.4.14** fixes a critical remote code execution bug (GHSA-cj62-77f8-5j8p). It needs a component
+  that uses `WithPagination`. Guidearr has none, so a stock install is not known to be exploitable; an install
+  with custom Livewire components may be.
+- **egulias/email-validator 4.0.7** fixes SMTP command injection through a line break in an address
+  (GHSA-gqww-hx7q-rvqm; the mailer Guidearr uses already refuses such addresses) and heavy CPU use on very long
+  domain names (GHSA-8fc8-4g95-gg3h).
+- **spomky-labs/cbor-php 3.5.2** fixes heavy CPU and memory use when decoding hostile passkey data
+  (GHSA-g5f9-xc77-6mhq).
+- **App image:** newer Alpine packages, including sqlite (CVE-2026-154739, CVE-2026-154740) and musl.
 
 ## v1.23.52 — Free sources are downloaded once and shared · 2026-12-27
 

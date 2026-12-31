@@ -1,32 +1,26 @@
-# v1.23.52 — Free sources are downloaded once and shared
+# v1.23.53 — Security updates: Livewire, email validation, passkeys, Alpine
 
-> **No rebuild, migration or recreate needed.** `git pull` is enough.
+> **This release needs a rebuild:** `git pull && docker compose up -d --build`.
+> A plain `git pull` leaves the old, vulnerable packages running. There is no migration.
 
 ---
 
-## Added
+## Security
 
-### Shared downloads of public URLs
+- **Livewire 4.4.14** (was 4.4.10) fixes a **critical** remote code execution bug,
+  [GHSA-cj62-77f8-5j8p](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p). An attack
+  needs a component that uses `WithPagination`. Guidearr has none, so a stock install is not known to be
+  exploitable. If you added your own Livewire components that paginate, update now and follow the advisory's
+  advice on rotating `APP_KEY` and stored credentials if you think you were targeted.
+- **egulias/email-validator 4.0.7** (was 4.0.5) fixes two high-severity bugs: SMTP command injection through a
+  line break in an address, which the mailer Guidearr uses already refuses, and heavy CPU use on very long
+  domain names.
+- **spomky-labs/cbor-php 3.5.2** (was 3.5.0) fixes heavy CPU and memory use when decoding hostile passkey data.
+- **App image:** newer Alpine packages, including sqlite (CVE-2026-154739, CVE-2026-154740) and musl.
 
-Free playlists and guides (iptv-org lists, i.mjh.nz guides, xmltvfr and the like) are often added by many
-users. Until now every refresh downloaded its own copy, so a popular free source was asked for the same file
-many times a day from your server.
+## Changed
 
-Now a **public URL** is downloaded **at most once every 12 hours**, and every provider using the same URL
-in that window gets a copy of that download, whoever owns it. That includes a manual **Refresh**; the update
-log says how old the copy is.
+- league/commonmark 2.13.2, nesbot/carbon 3.17.0 and nette/utils 4.1.7. Their advisories are low or medium
+  denial-of-service bugs.
 
-- **Public** means an M3U, M3U EPG or Guide XML URL with no credentials in it: no `user:pass@`, no
-  `username`, `password`, `token` or `key`-style query values, and not an Xtream `get.php`/`xmltv.php`
-  endpoint. Those are always downloaded fresh, as before.
-- Each provider still loads the copy into its own store, so playlists, channel ids, URL changes and deletion
-  work exactly as before.
-- Two refreshes of the same URL at the same moment make one download. A failed download is never shared:
-  the next refresh tries again.
-- `FEED_SHARED_HOURS` in `.env` changes the window; `0` turns sharing off. Old copies are removed by the
-  hourly `feed:purge`.
-
-The cache is keyed on the exact URL, so a user only ever receives the content of a URL they entered
-themselves.
-
-The user manual (`/docs`) has a short note on this.
+Laravel 13.46.0 and Fortify 1.45.0 already have every published security fix, so they are unchanged.
