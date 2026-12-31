@@ -52,7 +52,7 @@ ENV COMPOSER_ALLOW_SUPERUSER=1
 # the distro's own security fixes (2026-11-26: libxml2 three releases behind, one rated high, and
 # PHP parses provider-supplied XMLTV with it). Pulling the base again would not help; this does.
 # Docker caches this layer until the line changes, so move the date to pick up newer Alpine fixes.
-RUN echo 'alpine packages as of 2026-12-23' \
+RUN echo 'alpine packages as of 2026-12-31' \
  && apk upgrade --no-cache \
  && apk add --no-cache git unzip libzip-dev icu-dev oniguruma-dev linux-headers \
       libpng-dev libjpeg-turbo-dev libwebp-dev $PHPIZE_DEPS \
